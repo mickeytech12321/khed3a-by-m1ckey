@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import { Cairo } from "next/font/google";
+import { PwaRegister } from "@/components/PwaRegister";
 import "./globals.css";
 
 const cairo = Cairo({
@@ -12,7 +13,17 @@ const cairo = Cairo({
 export const metadata: Metadata = {
   title: "خدعة | Khed3a — تحدي الألغاز الجماعي السريع",
   description:
-    "لعبة ويب جماعية تفاعلية للألغاز السريعة والخدع الذكية. أنشئ غرفة، ادعُ أصحابك، وجاوب بأسرع وقت قبل نفاد الوقت!",
+    "لعبة ويب جماعية تفاعلية للألغاز السريعة والخدع الذكية. العب لوحدك أو على نفس الجهاز من غير نت، أو أنشئ غرفة أونلاين وادعُ أصحابك!",
+  applicationName: "Khed3a",
+  appleWebApp: {
+    capable: true,
+    statusBarStyle: "black-translucent",
+    title: "خدعة",
+  },
+  icons: {
+    icon: "/icon.svg",
+    apple: "/icon.svg",
+  },
 };
 
 export const viewport: Viewport = {
@@ -30,10 +41,11 @@ export default function RootLayout({
     <html lang="ar" dir="rtl" className={`dark ${cairo.variable}`}>
       <body className="font-sans antialiased text-slate-100 selection:bg-violet-500/40 selection:text-white">
         <div className="relative min-h-dvh khed3a-grid-bg">
-          <main className="relative z-10 mx-auto flex min-h-dvh w-full max-w-2xl flex-col px-4 py-6 sm:px-6 sm:py-10">
+          <main className="relative z-10 mx-auto flex min-h-dvh w-full max-w-6xl flex-col px-4 py-6 sm:px-6 sm:py-8">
             {children}
           </main>
         </div>
+        <PwaRegister />
       </body>
     </html>
   );

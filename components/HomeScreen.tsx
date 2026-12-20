@@ -199,6 +199,27 @@ export function HomeScreen({ initialRoomCode = "" }: HomeScreenProps) {
           <div>نقاط مضاعفة</div>
         </div>
       </footer>
+
+      {/* اللعب الأوفلاين */}
+      <div className="animate-fade-up flex w-full max-w-md flex-col items-center gap-2.5 text-center">
+        <p className="text-xs font-bold text-slate-400">
+          مفيش نت؟ أو عايز تلعب من غير غرف؟
+        </p>
+        <div className="flex flex-wrap justify-center gap-2">
+          <a
+            href="/solo"
+            className="rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-4 py-2.5 text-xs font-extrabold text-emerald-200 transition hover:bg-emerald-500/20"
+          >
+            اللعب الفردي أوفلاين
+          </a>
+          <a
+            href="/local"
+            className="rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-4 py-2.5 text-xs font-extrabold text-emerald-200 transition hover:bg-emerald-500/20"
+          >
+            نفس الجهاز مع أصحابك
+          </a>
+        </div>
+      </div>
     </div>
   );
 }
