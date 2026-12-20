@@ -171,7 +171,7 @@ export function LobbyScreen({
         <div className="mb-4 flex items-center justify-between">
           <h2 className="flex items-center gap-2 text-base font-extrabold text-white">
             <Users className="h-4 w-4 text-violet-400" />
-            <span>اللاعبون المتصلون</span>
+            <span>اللاعبون في الغرفة</span>
           </h2>
           <span className="rounded-full bg-violet-500/15 px-3 py-0.5 text-xs font-bold text-violet-200">
             {players.length} {players.length === 1 ? "لاعب" : "لاعبين"}
@@ -187,6 +187,7 @@ export function LobbyScreen({
             {players.map((player) => {
               const isPlayerHost = player.id === effectiveHostId;
               const isMe = player.id === playerId;
+              const isOnline = player.isOnline ?? true;
               const initial = player.name.trim().charAt(0).toUpperCase() || "؟";
 
               return (
@@ -196,7 +197,7 @@ export function LobbyScreen({
                     isMe
                       ? "border-violet-500/40 bg-violet-500/10"
                       : "border-white/5 bg-white/[0.03]"
-                  }`}
+                  } ${isOnline ? "" : "opacity-60"}`}
                 >
                   <span
                     className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl text-sm font-black ${
@@ -224,10 +225,19 @@ export function LobbyScreen({
                         <span>مضيف الغرفة (Host)</span>
                       </div>
                     )}
+                    {!isOnline && (
+                      <div className="mt-0.5 text-[11px] font-semibold text-slate-500">
+                        غير متصل
+                      </div>
+                    )}
                   </div>
                   <span
-                    className="h-2.5 w-2.5 shrink-0 rounded-full bg-emerald-400 shadow-[0_0_8px_rgba(52,211,153,0.7)]"
-                    aria-label="متصل"
+                    className={`h-2.5 w-2.5 shrink-0 rounded-full ${
+                      isOnline
+                        ? "bg-emerald-400 shadow-[0_0_8px_rgba(52,211,153,0.7)]"
+                        : "bg-slate-600"
+                    }`}
+                    aria-label={isOnline ? "متصل" : "غير متصل"}
                   />
                 </li>
               );

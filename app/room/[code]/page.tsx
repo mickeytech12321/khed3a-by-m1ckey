@@ -1,6 +1,12 @@
 "use client";
 
-import { useEffect, useState, type FormEvent } from "react";
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type FormEvent,
+} from "react";
 import { useParams, useRouter } from "next/navigation";
 import { ArrowLeft, Loader2, User } from "lucide-react";
 import { GameScreen } from "@/components/GameScreen";
@@ -8,68 +14,101 @@ import { LeaderboardScreen } from "@/components/LeaderboardScreen";
 import { LobbyScreen } from "@/components/LobbyScreen";
 import { Logo } from "@/components/ui/Logo";
 import { Toast } from "@/components/ui/Toast";
+import { displayNameFor, useAuth } from "@/hooks/useAuth";
 import { useGameRoom } from "@/hooks/useGameRoom";
-import { normalizeRoomCode } from "@/lib/game";
+import { ROOM_CODE_LENGTH, normalizeRoomCode } from "@/lib/game";
 import {
-  getOrCreatePlayerId,
+  getRoomDisplayName,
   getStoredNickname,
-  isRoomMarkedAsHost,
   saveNickname,
+  saveRoomDisplayName,
 } from "@/lib/player-storage";
+import { joinRoom, mapRoomError } from "@/lib/rooms";
+
+type JoinState = "name" | "joining" | "joined" | "error";
 
 export default function RoomPage() {
   const params = useParams<{ code: string }>();
   const router = useRouter();
   const roomCode = normalizeRoomCode(params?.code ?? "");
+  const validCode = roomCode.length === ROOM_CODE_LENGTH;
 
-  const [ready, setReady] = useState(false);
-  const [playerId, setPlayerId] = useState<string | null>(null);
-  const [playerName, setPlayerName] = useState("");
-  const [prefersHost, setPrefersHost] = useState(false);
+  const { user, profile, loading: authLoading } = useAuth();
 
-  // نموذج سريع لكتابة الاسم في حال فتح اللاعب رابط الغرفة مباشرةً
-  const [nicknameInput, setNicknameInput] = useState("");
-  const [nicknameError, setNicknameError] = useState<string | null>(null);
+  const [joinState, setJoinState] = useState<JoinState>("name");
+  const [roomId, setRoomId] = useState<string | null>(null);
+  const [displayName, setDisplayName] = useState("");
+  const [nameInput, setNameInput] = useState("");
+  const [nameError, setNameError] = useState<string | null>(null);
+  const [joinError, setJoinError] = useState<string | null>(null);
+  const nameEditedRef = useRef(false);
+  const autoJoinTriedRef = useRef(false);
 
+  const doJoin = useCallback(
+    async (name: string) => {
+      setJoinState("joining");
+      setJoinError(null);
+      try {
+        const result = await joinRoom(roomCode, name);
+        saveNickname(name);
+        saveRoomDisplayName(roomCode, name);
+        setDisplayName(name);
+        setRoomId(result.roomId);
+        setJoinState("joined");
+      } catch (err) {
+        setJoinError(mapRoomError(err));
+        setJoinState("error");
+      }
+    },
+    [roomCode]
+  );
+
+  // غير مسجل الدخول؟ حوّله لصفحة الدخول مع العودة لهذه الغرفة بعدها.
   useEffect(() => {
-    const id = getOrCreatePlayerId();
-    const savedName = getStoredNickname();
-    setPlayerId(id);
-    setPlayerName(savedName);
-    setNicknameInput(savedName);
-    setPrefersHost(roomCode ? isRoomMarkedAsHost(roomCode) : false);
-    setReady(true);
-  }, [roomCode]);
+    if (!authLoading && !user && validCode) {
+      router.replace(
+        `/auth?next=${encodeURIComponent(`/room/${roomCode}`)}`
+      );
+    }
+  }, [authLoading, user, validCode, roomCode, router]);
 
-  const handleLeave = () => {
-    router.push("/");
-  };
+  // تعبئة اسم الدخول: اسم هذه الغرفة، ثم الاسم المحفوظ، ثم اسم الحساب.
+  useEffect(() => {
+    if (!user || nameEditedRef.current) return;
+    const initial =
+      getRoomDisplayName(roomCode) ||
+      getStoredNickname() ||
+      displayNameFor(user, profile);
+    setNameInput(initial);
+  }, [user, profile, roomCode]);
 
-  const handleSetNickname = (e: FormEvent) => {
+  // دخل الغرفة دي قبل كده في نفس التبويب؟ ادخل على طول (تحديث صفحة مثلاً).
+  useEffect(() => {
+    if (!user || !validCode || autoJoinTriedRef.current) return;
+    const savedName = getRoomDisplayName(roomCode);
+    if (savedName) {
+      autoJoinTriedRef.current = true;
+      void doJoin(savedName);
+    }
+  }, [user, validCode, roomCode, doJoin]);
+
+  const handleSubmitName = (e: FormEvent) => {
     e.preventDefault();
-    const trimmed = nicknameInput.trim();
+    const trimmed = nameInput.trim();
     if (trimmed.length < 2) {
-      setNicknameError("اكتب اسماً من حرفين على الأقل للدخول للغرفة.");
+      setNameError("اكتب اسماً من حرفين على الأقل للدخول للغرفة.");
       return;
     }
     if (trimmed.length > 20) {
-      setNicknameError("الحد الأقصى للاسم هو 20 حرفاً.");
+      setNameError("الحد الأقصى للاسم هو 20 حرفاً.");
       return;
     }
-    saveNickname(trimmed);
-    setPlayerName(trimmed);
-    setNicknameError(null);
+    setNameError(null);
+    autoJoinTriedRef.current = true;
+    void doJoin(trimmed);
   };
 
-  if (!ready) {
-    return (
-      <div className="flex flex-1 items-center justify-center">
-        <Loader2 className="h-8 w-8 animate-spin text-violet-400" />
-      </div>
-    );
-  }
-
-  if (!roomCode || roomCode.length < 4) {
+  if (!validCode) {
     return (
       <div className="flex flex-1 flex-col items-center justify-center gap-5 text-center">
         <Logo size="sm" />
@@ -79,7 +118,7 @@ export default function RoomPage() {
         />
         <button
           type="button"
-          onClick={handleLeave}
+          onClick={() => router.push("/")}
           className="cursor-pointer rounded-2xl bg-violet-600 px-6 py-3 text-sm font-bold text-white transition hover:bg-violet-500"
         >
           العودة للرئيسية
@@ -88,12 +127,67 @@ export default function RoomPage() {
     );
   }
 
-  if (!playerName.trim()) {
+  if (authLoading || !user) {
+    return (
+      <div className="flex flex-1 flex-col items-center justify-center gap-4">
+        <Loader2 className="h-8 w-8 animate-spin text-violet-400" />
+        <p className="text-sm font-bold text-slate-300">
+          {authLoading
+            ? "جاري التحقق من حسابك..."
+            : "لازم تسجل دخول عشان تدخل الغرفة، جاري تحويلك..."}
+        </p>
+      </div>
+    );
+  }
+
+  if (joinState === "joining") {
+    return (
+      <div className="flex flex-1 flex-col items-center justify-center gap-4">
+        <Loader2 className="h-8 w-8 animate-spin text-violet-400" />
+        <p className="text-sm font-bold text-slate-300">
+          جاري دخول الغرفة...
+        </p>
+      </div>
+    );
+  }
+
+  if (joinState === "error") {
+    return (
+      <div className="flex flex-1 flex-col items-center justify-center gap-5 text-center">
+        <Logo size="sm" />
+        <div className="w-full max-w-md space-y-3">
+          <Toast
+            variant="error"
+            message={joinError ?? "حصلت مشكلة في الاتصال، حاول تاني."}
+          />
+          <button
+            type="button"
+            onClick={() => {
+              setJoinError(null);
+              setJoinState("name");
+            }}
+            className="w-full cursor-pointer rounded-2xl bg-gradient-to-l from-violet-600 to-fuchsia-600 px-6 py-3.5 text-sm font-extrabold text-white transition hover:brightness-110"
+          >
+            حاول تاني
+          </button>
+          <button
+            type="button"
+            onClick={() => router.push("/")}
+            className="w-full cursor-pointer rounded-2xl border border-white/10 bg-white/5 px-6 py-3 text-sm font-bold text-white transition hover:bg-white/10"
+          >
+            العودة للرئيسية
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  if (joinState === "name") {
     return (
       <div className="flex flex-1 flex-col items-center justify-center gap-6">
         <Logo size="sm" />
         <form
-          onSubmit={handleSetNickname}
+          onSubmit={handleSubmitName}
           className="animate-pop-in w-full max-w-sm space-y-4 rounded-3xl border border-white/10 bg-[#121629]/90 p-6 shadow-2xl"
         >
           <div className="text-center">
@@ -119,17 +213,18 @@ export default function RoomPage() {
               type="text"
               maxLength={20}
               autoFocus
-              value={nicknameInput}
+              value={nameInput}
               onChange={(e) => {
-                setNicknameInput(e.target.value);
-                if (nicknameError) setNicknameError(null);
+                nameEditedRef.current = true;
+                setNameInput(e.target.value);
+                if (nameError) setNameError(null);
               }}
               placeholder="مثال: عمر"
               className="w-full rounded-2xl border border-white/10 bg-[#0c1020] px-4 py-3 text-base font-semibold text-white placeholder:text-slate-500 focus:border-violet-500 focus:outline-none focus:ring-2 focus:ring-violet-500/30"
             />
           </div>
 
-          {nicknameError && <Toast variant="error" message={nicknameError} />}
+          {nameError && <Toast variant="error" message={nameError} />}
 
           <button
             type="submit"
@@ -143,30 +238,37 @@ export default function RoomPage() {
     );
   }
 
+  if (!roomId) {
+    return (
+      <div className="flex flex-1 items-center justify-center">
+        <Loader2 className="h-8 w-8 animate-spin text-violet-400" />
+      </div>
+    );
+  }
+
   return (
     <ActiveRoom
+      key={roomId}
+      roomId={roomId}
       roomCode={roomCode}
-      playerId={playerId}
-      playerName={playerName}
-      prefersHost={prefersHost}
-      onLeave={handleLeave}
+      userId={user.id}
+      displayName={displayName}
     />
   );
 }
 
 function ActiveRoom({
+  roomId,
   roomCode,
-  playerId,
-  playerName,
-  prefersHost,
-  onLeave,
+  userId,
+  displayName,
 }: {
+  roomId: string;
   roomCode: string;
-  playerId: string | null;
-  playerName: string;
-  prefersHost: boolean;
-  onLeave: () => void;
+  userId: string;
+  displayName: string;
 }) {
+  const router = useRouter();
   const {
     connectionStatus,
     errorMessage,
@@ -181,17 +283,24 @@ function ActiveRoom({
     hasUsedLifeline,
     eliminatedOptionIndices,
     leaderboard,
+    roomClosed,
     updateSettings,
     startGame,
     playAgain,
     submitAnswer,
     useLifeline,
+    leaveRoom,
   } = useGameRoom({
+    roomId,
     roomCode,
-    playerId,
-    playerName,
-    prefersHost,
+    userId,
+    displayName,
   });
+
+  const handleLeave = useCallback(async () => {
+    await leaveRoom();
+    router.push("/online");
+  }, [leaveRoom, router]);
 
   if (connectionStatus === "unconfigured") {
     return (
@@ -215,15 +324,35 @@ function ActiveRoom({
           </ol>
           <button
             type="button"
-            onClick={onLeave}
+            onClick={() => router.push("/online")}
             className="w-full cursor-pointer rounded-2xl border border-white/10 bg-white/5 py-3 text-sm font-bold text-white transition hover:bg-white/10"
           >
-            العودة للصفحة الرئيسية
+            العودة للعب الأونلاين
           </button>
         </div>
       </div>
     );
   }
+
+  if (roomClosed) {
+    return (
+      <div className="flex flex-1 flex-col items-center justify-center gap-5 text-center">
+        <Logo size="sm" />
+        <div className="w-full max-w-md space-y-3">
+          <Toast variant="info" message="الغرفة دي اتقفلت أو انتهت." />
+          <button
+            type="button"
+            onClick={() => router.push("/online")}
+            className="w-full cursor-pointer rounded-2xl bg-gradient-to-l from-violet-600 to-fuchsia-600 px-6 py-3.5 text-sm font-extrabold text-white transition hover:brightness-110"
+          >
+            العودة للعب الأونلاين
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  const onlineCount = players.filter((player) => player.isOnline).length;
 
   return (
     <div className="flex flex-1 flex-col gap-4">
@@ -235,12 +364,12 @@ function ActiveRoom({
           connectionStatus={connectionStatus}
           players={players}
           effectiveHostId={effectiveHostId}
-          playerId={playerId}
+          playerId={userId}
           isHost={isHost}
           settings={roomState.settings}
           onUpdateSettings={updateSettings}
           onStartGame={startGame}
-          onLeave={onLeave}
+          onLeave={() => void handleLeave()}
         />
       )}
 
@@ -252,10 +381,10 @@ function ActiveRoom({
             currentRound={roomState.currentRound}
             totalRounds={roomState.riddleIds.length}
             remainingMs={remainingMs}
-            myScore={playerId ? roomState.scores[playerId] ?? 0 : 0}
+            myScore={roomState.scores[userId] ?? 0}
             myAnswer={myAnswer}
             answeredCount={answeredCount}
-            totalPlayers={Math.max(1, players.length)}
+            totalPlayers={Math.max(1, onlineCount || players.length)}
             hasUsedLifeline={hasUsedLifeline}
             eliminatedOptionIndices={eliminatedOptionIndices}
             onSubmitAnswer={submitAnswer}
@@ -269,7 +398,7 @@ function ActiveRoom({
           entries={leaderboard}
           isHost={isHost}
           onPlayAgain={playAgain}
-          onLeave={onLeave}
+          onLeave={() => void handleLeave()}
         />
       )}
     </div>
