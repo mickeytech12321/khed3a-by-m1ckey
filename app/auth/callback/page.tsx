@@ -34,6 +34,25 @@ function CallbackInner() {
         return;
       }
 
+      // روابط الإيميل بصيغة token_hash (تأكيد حساب / رابط دخول).
+      const tokenHash = searchParams.get("token_hash");
+      const otpType = searchParams.get("type");
+      if (tokenHash && otpType) {
+        const { data: verified, error } = await client.auth.verifyOtp({
+          token_hash: tokenHash,
+          type: otpType as "signup" | "magiclink" | "recovery" | "email_change" | "invite",
+        });
+        if (!error && verified.session) {
+          router.replace(next);
+          return;
+        }
+        const { data: retry } = await client.auth.getSession();
+        if (retry.session) {
+          router.replace(next);
+          return;
+        }
+      }
+
       const code = searchParams.get("code");
       if (code) {
         const { data: exchanged, error } =
