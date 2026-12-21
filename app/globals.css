@@ -17,14 +17,36 @@ body {
   color: #f4f5fb;
   min-height: 100dvh;
   overflow-x: hidden;
+  overflow-x: clip;
 }
 
-body {
+/* التدرجات الخلفية على طبقة ثابتة مركّبة مرة واحدة — بدل
+   background-attachment: fixed اللي بيجبر المتصفح يعيد رسم الشاشة
+   كلها مع كل خطوة سكرول على الموبايل */
+body::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
   background-image:
     radial-gradient(60% 45% at 85% 5%, rgba(139, 92, 246, 0.18), transparent 65%),
     radial-gradient(50% 40% at 15% 15%, rgba(236, 72, 153, 0.12), transparent 65%),
     radial-gradient(55% 40% at 50% 95%, rgba(245, 158, 11, 0.08), transparent 70%);
-  background-attachment: fixed;
+}
+
+/* أقسام أسفل الشاشة في الصفحة الرئيسية: المتصفح يتخطى رسمها لحد ما
+   تقرب من مجال الرؤية — سكرول أخف بكتير على الموبايل */
+.khed3a-lazy-section {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 640px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-fade-up,
+  .animate-pop-in {
+    animation: none;
+  }
 }
 
 /* خلفية قسم البطل في الصفحة الرئيسية — نفس ألوان اللعبة */
@@ -35,7 +57,7 @@ body {
     radial-gradient(60% 70% at 50% 110%, rgba(245, 158, 11, 0.1), transparent 70%),
     linear-gradient(160deg, #141a33 0%, #0d1124 55%, #0a0d1d 100%);
   border: 1px solid rgba(255, 255, 255, 0.08);
-  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.45);
+  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.4);
 }
 
 /* خلفية شبكية خفيفة تضفي عمقاً عصرياً */

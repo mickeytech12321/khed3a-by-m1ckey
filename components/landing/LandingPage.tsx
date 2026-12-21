@@ -130,7 +130,7 @@ export function LandingPage({ initialRoomCode = "" }: LandingPageProps) {
         </div>
 
         {/* بطاقة عرض تفاعلية: جرّب سؤال بنفسك */}
-        <div className="flex flex-col justify-between gap-5 rounded-2xl border border-white/10 bg-[#121629]/90 p-5 shadow-2xl shadow-black/40 sm:p-6 lg:col-span-5">
+        <div className="flex flex-col justify-between gap-5 rounded-2xl border border-white/10 bg-[#121629] p-5 shadow-2xl shadow-black/40 sm:p-6 lg:col-span-5">
           <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/10 pb-3 text-xs text-slate-400">
             <span className="font-bold text-slate-200">{t("landing.demoTitle")}</span>
             <span className="inline-flex items-center gap-1 font-bold">
@@ -245,7 +245,7 @@ export function LandingPage({ initialRoomCode = "" }: LandingPageProps) {
       </section>
 
       {/* ===== أنماط اللعب ===== */}
-      <section id="modes" className="scroll-mt-24 space-y-5">
+      <section id="modes" className="khed3a-lazy-section scroll-mt-24 space-y-5">
         <div className="space-y-1.5">
           <h2 className="text-2xl font-black text-white sm:text-3xl">{t("landing.modesTitle")}</h2>
           <p className="text-sm font-semibold text-slate-400 sm:text-base">
@@ -256,7 +256,7 @@ export function LandingPage({ initialRoomCode = "" }: LandingPageProps) {
         <div className="grid gap-4 md:grid-cols-3">
           <Link
             href="/solo"
-            className="group rounded-3xl border border-white/10 bg-[#121629]/85 p-5 shadow-xl shadow-black/30 transition hover:border-violet-400/50 hover:bg-[#161b34] sm:p-6"
+            className="group rounded-3xl border border-white/10 bg-[#121629] p-5 shadow-xl shadow-black/30 transition-colors hover:border-violet-400/50 hover:bg-[#161b34] sm:p-6"
           >
             <div className="mb-4 flex items-center justify-between">
               <span className="flex h-12 w-12 items-center justify-center rounded-2xl bg-gradient-to-br from-violet-500 to-fuchsia-500 text-white shadow-lg shadow-violet-500/25">
@@ -279,7 +279,7 @@ export function LandingPage({ initialRoomCode = "" }: LandingPageProps) {
 
           <Link
             href="/local"
-            className="group rounded-3xl border border-white/10 bg-[#121629]/85 p-5 shadow-xl shadow-black/30 transition hover:border-fuchsia-400/50 hover:bg-[#161b34] sm:p-6"
+            className="group rounded-3xl border border-white/10 bg-[#121629] p-5 shadow-xl shadow-black/30 transition-colors hover:border-fuchsia-400/50 hover:bg-[#161b34] sm:p-6"
           >
             <div className="mb-4 flex items-center justify-between">
               <span className="flex h-12 w-12 items-center justify-center rounded-2xl bg-gradient-to-br from-fuchsia-500 to-pink-500 text-white shadow-lg shadow-fuchsia-500/25">
@@ -302,7 +302,7 @@ export function LandingPage({ initialRoomCode = "" }: LandingPageProps) {
 
           <Link
             href="/online"
-            className="group rounded-3xl border border-white/10 bg-[#121629]/85 p-5 shadow-xl shadow-black/30 transition hover:border-amber-400/50 hover:bg-[#161b34] sm:p-6"
+            className="group rounded-3xl border border-white/10 bg-[#121629] p-5 shadow-xl shadow-black/30 transition-colors hover:border-amber-400/50 hover:bg-[#161b34] sm:p-6"
           >
             <div className="mb-4 flex items-center justify-between">
               <span className="flex h-12 w-12 items-center justify-center rounded-2xl bg-gradient-to-br from-amber-400 to-orange-500 text-slate-950 shadow-lg shadow-amber-500/25">
@@ -326,7 +326,7 @@ export function LandingPage({ initialRoomCode = "" }: LandingPageProps) {
       </section>
 
       {/* ===== إزاي تلعب؟ ===== */}
-      <section id="how" className="scroll-mt-24 space-y-5">
+      <section id="how" className="khed3a-lazy-section scroll-mt-24 space-y-5">
         <div className="space-y-1.5">
           <h2 className="text-2xl font-black text-white sm:text-3xl">{t("landing.howTitle")}</h2>
           <p className="text-sm font-semibold text-slate-400 sm:text-base">
@@ -335,7 +335,7 @@ export function LandingPage({ initialRoomCode = "" }: LandingPageProps) {
         </div>
 
         <div className="grid gap-4 sm:grid-cols-3">
-          <div className="rounded-3xl border border-white/10 bg-[#121629]/85 p-5 sm:p-6">
+          <div className="rounded-3xl border border-white/10 bg-[#121629] p-5 sm:p-6">
             <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-violet-500/20 text-base font-black text-violet-300">
               1
             </span>
@@ -344,7 +344,7 @@ export function LandingPage({ initialRoomCode = "" }: LandingPageProps) {
               {t("landing.step1Text")}
             </p>
           </div>
-          <div className="rounded-3xl border border-white/10 bg-[#121629]/85 p-5 sm:p-6">
+          <div className="rounded-3xl border border-white/10 bg-[#121629] p-5 sm:p-6">
             <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-fuchsia-500/20 text-base font-black text-fuchsia-300">
               2
             </span>
@@ -353,7 +353,7 @@ export function LandingPage({ initialRoomCode = "" }: LandingPageProps) {
               {t("landing.step2Text")}
             </p>
           </div>
-          <div className="rounded-3xl border border-white/10 bg-[#121629]/85 p-5 sm:p-6">
+          <div className="rounded-3xl border border-white/10 bg-[#121629] p-5 sm:p-6">
             <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-amber-400/20 text-base font-black text-amber-300">
               3
             </span>
@@ -366,7 +366,7 @@ export function LandingPage({ initialRoomCode = "" }: LandingPageProps) {
       </section>
 
       {/* ===== التصنيفات ===== */}
-      <section id="categories" className="scroll-mt-24 space-y-5">
+      <section id="categories" className="khed3a-lazy-section scroll-mt-24 space-y-5">
         <div className="space-y-1.5">
           <h2 className="text-2xl font-black text-white sm:text-3xl">{t("landing.categoriesTitle")}</h2>
           <p className="text-sm font-semibold text-slate-400 sm:text-base">
@@ -381,7 +381,7 @@ export function LandingPage({ initialRoomCode = "" }: LandingPageProps) {
               <Link
                 key={item.id}
                 href={`/solo?category=${item.id}`}
-                className="group rounded-3xl border border-white/10 bg-[#121629]/85 p-5 transition hover:border-violet-400/50 hover:bg-[#161b34]"
+                className="group rounded-3xl border border-white/10 bg-[#121629] p-5 transition-colors hover:border-violet-400/50 hover:bg-[#161b34]"
               >
                 <span className="text-3xl" aria-hidden="true">
                   {item.emoji}

@@ -67,6 +67,14 @@ export interface LeaderboardEntry {
 const ONLINE_WINDOW_MS = 45_000;
 
 /**
+ * أقصى عمر للقطة الأعضاء المحلية قبل إعادة قراءتها حتى لو لم يتغيّر إصدار
+ * الحالة: النبضات تحدّث last_seen_at على الخادم، لكن اللقطة المحلية لا
+ * تتجدّد من تلقاء نفسها، فبدون هذه إعادة القراءة يظهر الجميع "غير متصل"
+ * بعد 45 ثانية من الخمول رغم أنهم متصلون فعلاً.
+ */
+const MEMBERS_REFRESH_MS = 20_000;
+
+/**
  * مغادرة فورية عند إغلاق التبويب/التنقّل بعيداً: طلب keepalive مباشر
  * لدالة khed3a_leave_room حتى لا تنتظر الغرفة انتهاء مهلة النبضة.
  */
@@ -143,6 +151,8 @@ export function useGameRoom({
   const phaseStartedAtRef = useRef<number>(Date.now());
   const lastPhaseTokenRef = useRef<number>(-1);
   const hasSnapshotRef = useRef<boolean>(false);
+  /** وقت آخر لقطة مطبَّقة من الخادم (لتجديد حداثة الأعضاء دورياً). */
+  const lastSnapshotAtRef = useRef<number>(0);
   const mountedRef = useRef<boolean>(true);
   const leftRef = useRef<boolean>(false);
   const refetchPromiseRef = useRef<Promise<void> | null>(null);
@@ -222,6 +232,7 @@ export function useGameRoom({
     epochRef.current = snap.room.realtime_epoch;
     hostIdRef.current = snap.room.host_id;
     membersRef.current = snap.members;
+    lastSnapshotAtRef.current = Date.now();
     roomStateRef.current = parsed;
     hasSnapshotRef.current = true;
     failureCountRef.current = 0;
@@ -326,7 +337,11 @@ export function useGameRoom({
         info.realtimeEpoch !== epochRef.current ||
         info.hostId !== hostIdRef.current ||
         info.status === "closed" ||
-        info.status === "expired"
+        info.status === "expired" ||
+        // تجديد حداثة الأعضاء: النبضات تحدّث last_seen_at على الخادم،
+        // فأعد القراءة دورياً حتى لا تظهر اللقطة المحلية القديمة الجميع
+        // "غير متصل" بعد انتهاء نافذة الاتصال أثناء الخمول.
+        Date.now() - lastSnapshotAtRef.current >= MEMBERS_REFRESH_MS
       ) {
         void refetch();
       }
@@ -972,14 +987,19 @@ export function useGameRoom({
           name: member.display_name,
           joinedAt: Number.isFinite(joinedAt) ? joinedAt : 0,
           prefersHost: member.role === "host",
-          isOnline: isMemberOnline(member, nowMs),
+          // أنا لا أظهر "غير متصل" لنفسي ما دمت داخل الغرفة: نبضتي
+          // شغالة، وانقطاع اتصالي الحقيقي يظهر من حالة الاتصال نفسها.
+          isOnline:
+            member.user_id === userId
+              ? member.connection_status === "online"
+              : isMemberOnline(member, nowMs),
         };
       })
       .sort((a, b) => {
         if (a.joinedAt !== b.joinedAt) return a.joinedAt - b.joinedAt;
         return a.id.localeCompare(b.id);
       });
-  }, [members, nowMs]);
+  }, [members, nowMs, userId]);
 
   const eliminatedOptionIndices = useMemo(() => {
     if (!currentRiddle || lifelineRoundIndex !== roomState.currentRound) {
