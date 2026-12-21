@@ -40,7 +40,6 @@ Commit على GitHub الموقع هيتحدث لوحده في دقيقة تقر
 - pattern | 🔢 | أنماط وتسلسل | أنماط | Patterns & Sequences | Patterns | اكتشف القاعدة المخفية في السلسلة | Find the hidden rule in the sequence
 - detective | 🕵️ | تحقيق وكشف كذب | تحقيق | Detective & Lies | Detective | التفاصيل الصغيرة هي مفتاح الحل | Small details are the key to the solution
 - emoji | 😎 | شفرة الإيموجي | إيموجي | Emoji Code | Emoji | خمّن المثل أو المعنى من الرموز | Guess the saying or meaning from the symbols
-- banktest | 🧪 | اختبار البنك | اختبار | Bank Test | Test | تصنيف مؤقت لاختبار تحديث بنك الأسئلة | Temporary bank update test category
 
 ## الأسئلة
 
@@ -611,10 +610,3 @@ Commit على GitHub الموقع هيتحدث لوحده في دقيقة تقر
 - الخرائط أصبحت قديمة
 - الضياع مغامرة جميلة
 > البوصلة والخريطة معاً تعنيان معرفة الاتجاه والتخطيط للطريق قبل الانطلاق.
-
-### [banktest] سؤال اختبار بنك الأسئلة المؤقت: كم يساوي 2 + 2؟
-- 3
-- 4 *
-- 5
-- 6
-> هذا سؤال مؤقت لإثبات أن تعديل questions.md يصل للعبة تلقائياً — الإجابة 4.
