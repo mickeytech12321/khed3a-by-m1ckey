@@ -140,7 +140,7 @@ export function LandingPage({ initialRoomCode = "" }: LandingPageProps) {
           </div>
 
           <div className="space-y-3">
-            <p className="text-center text-base font-extrabold leading-relaxed text-white sm:text-lg">
+            <p dir="auto" className="text-center text-base font-extrabold leading-relaxed text-white sm:text-lg">
               {demoText.question}
             </p>
             <div className="grid grid-cols-1 gap-2">
@@ -175,7 +175,7 @@ export function LandingPage({ initialRoomCode = "" }: LandingPageProps) {
                     >
                       {optionLetters(lang)[index]}
                     </span>
-                    <span className="flex-1 leading-snug">{option}</span>
+                    <span dir="auto" className="flex-1 leading-snug">{option}</span>
                     {demoRevealed && isCorrect && (
                       <CheckCircle2 className="h-5 w-5 shrink-0 text-emerald-400" />
                     )}
@@ -206,7 +206,7 @@ export function LandingPage({ initialRoomCode = "" }: LandingPageProps) {
                     ? t("common.correct")
                     : t("common.wrong")}
                 </p>
-                <p className="text-sm leading-relaxed text-slate-200">
+                <p dir="auto" className="text-sm leading-relaxed text-slate-200">
                   {demoText.explanation}
                 </p>
                 <button
