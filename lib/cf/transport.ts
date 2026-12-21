@@ -1,18 +1,15 @@
-// Online transport selection. The Supabase khed3a_* path stays the default
-// and the fallback; Cloudflare Durable Object rooms activate only when
-// NEXT_PUBLIC_KHED3A_TRANSPORT=cloudflare is set for the deployment.
+// Online transport: Cloudflare Durable Object rooms (server-authoritative).
+// The legacy Supabase khed3a_* room path was removed in the 2026-12-21
+// cleanup after production verification of the Cloudflare transport.
 
-export type Khed3aTransport = "supabase" | "cloudflare";
+export type Khed3aTransport = "cloudflare";
 
 export function getKhed3aTransport(): Khed3aTransport {
-  return process.env.NEXT_PUBLIC_KHED3A_TRANSPORT?.trim().toLowerCase() ===
-    "cloudflare"
-    ? "cloudflare"
-    : "supabase";
+  return "cloudflare";
 }
 
 export function isCloudflareTransport(): boolean {
-  return getKhed3aTransport() === "cloudflare";
+  return true;
 }
 
 export function getKhed3aWorkerUrl(): string {

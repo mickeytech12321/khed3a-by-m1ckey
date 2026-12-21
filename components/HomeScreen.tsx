@@ -23,9 +23,8 @@ import {
   saveNickname,
   saveRoomDisplayName,
 } from "@/lib/player-storage";
-import { createRoom, joinRoom, mapRoomError } from "@/lib/rooms";
+import { mapRoomError } from "@/lib/rooms";
 import { createRoomCf, joinRoomCf } from "@/lib/cf/roomsCf";
-import { isCloudflareTransport } from "@/lib/cf/transport";
 import { isSupabaseConfigured } from "@/lib/supabase";
 
 interface HomeScreenProps {
@@ -95,7 +94,7 @@ export function HomeScreen({ initialRoomCode = "" }: HomeScreenProps) {
 
     setBusyAction("create");
     try {
-      const create = isCloudflareTransport() ? createRoomCf : createRoom;
+      const create = createRoomCf;
       const result = await create(validName, {
         totalRounds: 5,
         category: "all",
@@ -125,7 +124,7 @@ export function HomeScreen({ initialRoomCode = "" }: HomeScreenProps) {
 
     setBusyAction("join");
     try {
-      const join = isCloudflareTransport() ? joinRoomCf : joinRoom;
+      const join = joinRoomCf;
       const result = await join(normalized, validName);
       saveNickname(validName);
       saveRoomDisplayName(result.code, validName);
