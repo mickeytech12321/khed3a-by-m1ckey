@@ -16,7 +16,6 @@ import { Logo } from "@/components/ui/Logo";
 import { LangToggle } from "@/components/ui/LangToggle";
 import { Toast } from "@/components/ui/Toast";
 import { displayNameFor, useAuth } from "@/hooks/useAuth";
-import { useGameRoom } from "@/hooks/useGameRoom";
 import { ROOM_CODE_LENGTH, normalizeRoomCode } from "@/lib/game";
 import { useLang } from "@/lib/i18n";
 import {
@@ -25,9 +24,8 @@ import {
   saveNickname,
   saveRoomDisplayName,
 } from "@/lib/player-storage";
-import { joinRoom, mapRoomError } from "@/lib/rooms";
+import { mapRoomError } from "@/lib/rooms";
 import { joinRoomCf } from "@/lib/cf/roomsCf";
-import { isCloudflareTransport } from "@/lib/cf/transport";
 import { useCfGameRoom } from "@/hooks/useCfGameRoom";
 
 type JoinState = "name" | "joining" | "joined" | "error";
@@ -55,8 +53,7 @@ export default function RoomPage() {
       setJoinState("joining");
       setJoinError(null);
       try {
-        const join = isCloudflareTransport() ? joinRoomCf : joinRoom;
-        const result = await join(roomCode, name);
+        const result = await joinRoomCf(roomCode, name);
         saveNickname(name);
         saveRoomDisplayName(roomCode, name);
         setDisplayName(name);
@@ -272,29 +269,6 @@ function ActiveRoom(props: {
   userId: string;
   displayName: string;
 }) {
-  return isCloudflareTransport() ? (
-    <CfActiveRoom {...props} />
-  ) : (
-    <SupabaseActiveRoom {...props} />
-  );
-}
-
-function SupabaseActiveRoom(props: {
-  roomId: string;
-  roomCode: string;
-  userId: string;
-  displayName: string;
-}) {
-  const room = useGameRoom(props);
-  return <RoomView roomCode={props.roomCode} userId={props.userId} room={room} />;
-}
-
-function CfActiveRoom(props: {
-  roomId: string;
-  roomCode: string;
-  userId: string;
-  displayName: string;
-}) {
   const room = useCfGameRoom(props);
   return <RoomView roomCode={props.roomCode} userId={props.userId} room={room} />;
 }
@@ -306,7 +280,7 @@ function RoomView({
 }: {
   roomCode: string;
   userId: string;
-  room: ReturnType<typeof useGameRoom>;
+  room: ReturnType<typeof useCfGameRoom>;
 }) {
   const router = useRouter();
   const { t } = useLang();

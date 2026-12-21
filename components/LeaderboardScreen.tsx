@@ -1,7 +1,7 @@
 "use client";
 
 import { Crown, Home, Medal, RotateCcw, Trophy } from "lucide-react";
-import type { LeaderboardEntry } from "@/hooks/useGameRoom";
+import type { LeaderboardEntry } from "@/hooks/useCfGameRoom";
 import { useLang } from "@/lib/i18n";
 import { LangToggle } from "@/components/ui/LangToggle";
 import { Logo } from "@/components/ui/Logo";

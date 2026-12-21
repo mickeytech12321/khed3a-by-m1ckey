@@ -14,7 +14,21 @@ import { translate, useLang } from "@/lib/i18n";
 import { mapRoomError } from "@/lib/rooms";
 import { getSupabaseClient, isSupabaseConfigured } from "@/lib/supabase";
 import { getKhed3aWorkerWsUrl } from "@/lib/cf/transport";
-import type { ConnectionStatus, LeaderboardEntry } from "@/hooks/useGameRoom";
+export type ConnectionStatus =
+  | "unconfigured"
+  | "connecting"
+  | "connected"
+  | "error";
+
+export interface LeaderboardEntry {
+  id: string;
+  name: string;
+  score: number;
+  isOnline: boolean;
+  isHost: boolean;
+  isMe: boolean;
+  rank: number;
+}
 
 /**
  * نقل غرف خدعة عبر Cloudflare Durable Objects: نفس واجهة useGameRoom

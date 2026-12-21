@@ -9,12 +9,11 @@ import {
   type RoomState,
 } from "@/lib/game";
 import { translate, type Lang } from "@/lib/i18n";
-import { getSupabaseClient } from "@/lib/supabase";
 
 /**
- * طبقة الوصول لغرف خدعة المحفوظة في قاعدة البيانات.
- * كل العمليات تمر عبر RPCs على الخادم؛ الجداول للقراءة فقط (RLS).
- * الدوال هنا ترمي Error برسالة الخادم الأصلية، والواجهة تترجمها عبر mapRoomError.
+ * أنواع غرف خدعة المشتركة وتحليل الحالة وترجمة الأخطاء.
+ * النقل الفعلي عبر Cloudflare Durable Objects في lib/cf/roomsCf.ts
+ * و hooks/useCfGameRoom.ts؛ مسار RPCs القديم أُزيل في تنظيف 2026-12-21.
  */
 
 export interface RoomMember {
@@ -102,117 +101,6 @@ export interface LeaveRoomResult {
   action: "left" | "promoted" | "closed";
   newHostId?: string;
 }
-
-async function callRpc<T>(
-  fn: string,
-  args: Record<string, unknown>
-): Promise<T> {
-  const client = getSupabaseClient();
-  if (!client) {
-    throw new Error("Supabase is not configured");
-  }
-  const { data, error } = await client.rpc(fn, args);
-  if (error) {
-    throw new Error(error.message);
-  }
-  return data as unknown as T;
-}
-
-export async function createRoom(
-  displayName: string,
-  config: RoomSettings
-): Promise<CreateRoomResult> {
-  return callRpc<CreateRoomResult>("khed3a_create_room", {
-    p_display_name: displayName,
-    p_config: {
-      totalRounds: config.totalRounds,
-      category: config.category,
-      questionSeconds: normalizeQuestionSeconds(config.questionSeconds),
-    },
-  });
-}
-
-export async function joinRoom(
-  code: string,
-  displayName: string
-): Promise<JoinRoomResult> {
-  return callRpc<JoinRoomResult>("khed3a_join_room", {
-    p_code: normalizeRoomCode(code),
-    p_display_name: displayName,
-  });
-}
-
-export async function readRoom(roomId: string): Promise<RoomSnapshot | null> {
-  const data = await callRpc<RoomSnapshot | null>("khed3a_read_room", {
-    p_room_id: roomId,
-  });
-  return data ?? null;
-}
-
-export async function readRoomVersion(
-  roomId: string
-): Promise<RoomVersionInfo | null> {
-  const data = await callRpc<RoomVersionInfo | null>(
-    "khed3a_read_room_version",
-    { p_room_id: roomId }
-  );
-  return data ?? null;
-}
-
-export async function pushState(
-  roomId: string,
-  state: RoomState,
-  expectedVersion: number
-): Promise<PushStateResult> {
-  return callRpc<PushStateResult>("khed3a_push_state", {
-    p_room_id: roomId,
-    p_state: state,
-    p_expected_version: expectedVersion,
-  });
-}
-
-export async function submitAnswer(
-  roomId: string,
-  roundIndex: number,
-  optionIndex: number,
-  elapsedMs: number
-): Promise<SubmitAnswerResult> {
-  return callRpc<SubmitAnswerResult>("khed3a_submit_answer", {
-    p_room_id: roomId,
-    p_round_index: roundIndex,
-    p_option_index: optionIndex,
-    p_elapsed_ms: elapsedMs,
-  });
-}
-
-export async function useLifelineRpc(
-  roomId: string,
-  roundIndex: number
-): Promise<UseLifelineResult> {
-  return callRpc<UseLifelineResult>("khed3a_use_lifeline", {
-    p_room_id: roomId,
-    p_round_index: roundIndex,
-  });
-}
-
-export async function leaveRoom(roomId: string): Promise<LeaveRoomResult> {
-  return callRpc<LeaveRoomResult>("khed3a_leave_room", {
-    p_room_id: roomId,
-  });
-}
-
-export async function heartbeat(
-  roomId: string
-): Promise<RoomVersionInfo | null> {
-  const data = await callRpc<RoomVersionInfo | null>("khed3a_heartbeat", {
-    p_room_id: roomId,
-  });
-  return data ?? null;
-}
-
-// ---------------------------------------------------------------------------
-// تحويل حالة الغرفة القادمة من الخادم (jsonb) إلى RoomState آمنة
-// ---------------------------------------------------------------------------
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);

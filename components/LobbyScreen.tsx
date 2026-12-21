@@ -25,7 +25,7 @@ import {
   type PresencePlayer,
   type RoomSettings,
 } from "@/lib/game";
-import type { ConnectionStatus } from "@/hooks/useGameRoom";
+import type { ConnectionStatus } from "@/hooks/useCfGameRoom";
 import { useLang } from "@/lib/i18n";
 import { LangToggle } from "@/components/ui/LangToggle";
 import { Logo } from "@/components/ui/Logo";
