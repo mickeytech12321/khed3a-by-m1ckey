@@ -6,7 +6,7 @@ export type GamePhase = "lobby" | "playing" | "reveal" | "leaderboard";
 export const ROUND_OPTIONS = [5, 10, 15] as const;
 export const QUESTION_DURATION_MS = 15_000;
 export const REVEAL_DURATION_MS = 4_000;
-export const ROOM_CODE_LENGTH = 4;
+export const ROOM_CODE_LENGTH = 6;
 
 /** الحروف والأرقام المستخدمة لتوليد كود الغرفة (دون الحروف الملتبسة مثل O/0 وI/1) */
 const ROOM_CODE_CHARS = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
@@ -18,6 +18,8 @@ export interface PresencePlayer {
   name: string;
   joinedAt: number;
   prefersHost: boolean;
+  /** هل اللاعب متصل حالياً (نبضة حديثة) — يُستخدم في اللوبي ولوحة النتائج */
+  isOnline?: boolean;
 }
 
 export interface RoomSettings {
@@ -30,6 +32,8 @@ export interface PlayerAnswer {
   elapsedMs: number;
   pointsEarned: number;
   isCorrect: boolean;
+  /** إجابة مسجلة على الخادم ولم يحسب المضيف نقاطها بعد */
+  pendingScore?: boolean;
 }
 
 /**

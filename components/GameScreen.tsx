@@ -3,6 +3,7 @@
 import {
   CheckCircle2,
   Clock,
+  LogOut,
   Sparkles,
   Trophy,
   Users,
@@ -31,6 +32,7 @@ interface GameScreenProps {
   eliminatedOptionIndices: number[];
   onSubmitAnswer: (optionIndex: number) => void;
   onUseLifeline: () => void;
+  onLeave?: () => void;
 }
 
 export function GameScreen({
@@ -47,6 +49,7 @@ export function GameScreen({
   eliminatedOptionIndices,
   onSubmitAnswer,
   onUseLifeline,
+  onLeave,
 }: GameScreenProps) {
   const isReveal = phase === "reveal";
   const category = CATEGORY_MAP[riddle.category];
@@ -97,6 +100,16 @@ export function GameScreen({
             <Trophy className="h-3.5 w-3.5" />
             <span>{myScore}</span>
           </span>
+          {onLeave && (
+            <button
+              type="button"
+              onClick={onLeave}
+              className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-white/10 bg-white/[0.04] px-2.5 py-1.5 text-xs font-bold text-slate-300 transition hover:border-rose-400/40 hover:text-rose-300"
+            >
+              <LogOut className="h-3.5 w-3.5" />
+              مغادرة
+            </button>
+          )}
         </div>
       </header>
 

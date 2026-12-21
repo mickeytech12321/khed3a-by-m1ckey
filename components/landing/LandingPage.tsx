@@ -317,8 +317,8 @@ export function LandingPage({ initialRoomCode = "" }: LandingPageProps) {
             </div>
             <h3 className="text-lg font-black text-white">أونلاين</h3>
             <p className="mt-1.5 text-sm leading-relaxed text-slate-400">
-              اعمل غرفة وابعت الكود أو رابط الدعوة لأصحابك، والعبوا ضد بعض
-              لحظة بلحظة من أي مكان.
+              اعمل غرفة بحسابك الموحّد وابعت الكود أو رابط الدعوة لأصحابك،
+              والعبوا ضد بعض لحظة بلحظة من أي مكان.
             </p>
             <span className="mt-4 inline-flex items-center gap-1.5 text-sm font-extrabold text-amber-300 transition group-hover:gap-2.5">
               <span>اعمل غرفة</span>
