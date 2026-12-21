@@ -159,7 +159,7 @@ export function LeaderboardScreen({
           className="flex w-full cursor-pointer items-center justify-center gap-2 rounded-2xl border border-white/10 bg-white/5 px-5 py-3 text-sm font-bold text-slate-300 transition hover:bg-white/10 hover:text-white"
         >
           <Home className="h-4 w-4" />
-          <span>{t("common.backToHome")}</span>
+          <span>{t("common.backToOnline")}</span>
         </button>
       </div>
     </div>
