@@ -1,5 +1,6 @@
 import {
   createInitialRoomState,
+  normalizeQuestionSeconds,
   normalizeRoomCode,
   type CategoryFilter,
   type GamePhase,
@@ -7,6 +8,7 @@ import {
   type RoomSettings,
   type RoomState,
 } from "@/lib/game";
+import { translate, type Lang } from "@/lib/i18n";
 import { getSupabaseClient } from "@/lib/supabase";
 
 /**
@@ -122,7 +124,11 @@ export async function createRoom(
 ): Promise<CreateRoomResult> {
   return callRpc<CreateRoomResult>("khed3a_create_room", {
     p_display_name: displayName,
-    p_config: { totalRounds: config.totalRounds, category: config.category },
+    p_config: {
+      totalRounds: config.totalRounds,
+      category: config.category,
+      questionSeconds: normalizeQuestionSeconds(config.questionSeconds),
+    },
   });
 }
 
@@ -249,6 +255,7 @@ function parseSettings(value: unknown, fallback: RoomSettings): RoomSettings {
   return {
     totalRounds: totalRounds > 0 ? totalRounds : fallback.totalRounds,
     category,
+    questionSeconds: normalizeQuestionSeconds(value.questionSeconds),
   };
 }
 
@@ -345,38 +352,38 @@ function errorMessageOf(err: unknown): string {
   return "";
 }
 
-export function mapRoomError(err: unknown): string {
+export function mapRoomError(err: unknown, lang: Lang = "ar"): string {
   const message = errorMessageOf(err);
 
   if (message.includes("Room not found")) {
-    return "الغرفة دي مش موجودة، اتأكد من الكود وحاول تاني.";
+    return translate(lang, "error.room.notFound");
   }
   if (message.includes("Room is full")) {
-    return "الغرفة كاملة العدد (6 لاعبين).";
+    return translate(lang, "error.room.full");
   }
   if (message.includes("expired")) {
-    return "رابط الغرفة ده انتهى، اطلب كود جديد من صاحبك.";
+    return translate(lang, "error.room.expired");
   }
   if (message.includes("no longer active")) {
-    return "الغرفة دي اتقفلت.";
+    return translate(lang, "error.room.closed");
   }
   if (message.includes("Account required")) {
-    return "لازم تسجل دخول الأول عشان تلعب أونلاين.";
+    return translate(lang, "error.room.accountRequired");
   }
   if (message.includes("Only the host")) {
-    return "المضيف بس يقدر يعمل كده.";
+    return translate(lang, "error.room.hostOnly");
   }
   if (message.includes("Already answered")) {
-    return "إنت جاوبت خلاص في الجولة دي.";
+    return translate(lang, "error.room.alreadyAnswered");
   }
   if (
     message.includes("Round already closed") ||
     message.includes("Round is not accepting answers")
   ) {
-    return "الجولة دي خلصت.";
+    return translate(lang, "error.room.roundClosed");
   }
   if (message.includes("Lifeline already used")) {
-    return "استخدمت كارت الخدعة خلاص.";
+    return translate(lang, "error.room.lifelineUsed");
   }
-  return "حصلت مشكلة في الاتصال، حاول تاني.";
+  return translate(lang, "error.room.generic");
 }

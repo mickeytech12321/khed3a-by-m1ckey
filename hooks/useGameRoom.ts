@@ -8,6 +8,7 @@ import {
   createInitialRoomState,
   getFilteredRiddles,
   getRiddleById,
+  normalizeQuestionSeconds,
   pickTwoWrongOptionIndices,
   shuffleArray,
   type PlayerAnswer,
@@ -15,6 +16,7 @@ import {
   type RoomSettings,
   type RoomState,
 } from "@/lib/game";
+import { translate, useLang } from "@/lib/i18n";
 import {
   heartbeat as heartbeatRpc,
   leaveRoom as leaveRoomRpc,
@@ -109,6 +111,10 @@ export function useGameRoom({
   userId,
   displayName,
 }: UseGameRoomOptions) {
+  const { lang } = useLang();
+  const langRef = useRef(lang);
+  langRef.current = lang;
+
   const [connectionStatus, setConnectionStatus] = useState<ConnectionStatus>(
     isSupabaseConfigured ? "connecting" : "unconfigured"
   );
@@ -263,7 +269,7 @@ export function useGameRoom({
         if (hasSnapshotRef.current) {
           setRoomClosed(true);
         } else {
-          setErrorMessage("الغرفة مش متاحة");
+          setErrorMessage(translate(langRef.current, "room.unavailable"));
           setRoomClosed(true);
         }
         return;
@@ -276,7 +282,7 @@ export function useGameRoom({
         setConnectionStatus("error");
       }
       if (!hasSnapshotRef.current) {
-        setErrorMessage(mapRoomError(err));
+        setErrorMessage(mapRoomError(err, langRef.current));
       }
     }
   }, [roomId, applySnapshot]);
@@ -364,7 +370,7 @@ export function useGameRoom({
           } catch (err) {
             await refetch();
             if (mountedRef.current && !leftRef.current) {
-              setErrorMessage(mapRoomError(err));
+              setErrorMessage(mapRoomError(err, langRef.current));
             }
             return false;
           }
@@ -418,7 +424,8 @@ export function useGameRoom({
         phase: "playing",
         currentRound: nextRound,
         roundAnswers: {},
-        phaseDurationMs: QUESTION_DURATION_MS,
+        phaseDurationMs:
+          normalizeQuestionSeconds(current.settings.questionSeconds) * 1000,
         phaseToken: current.phaseToken + 1,
       };
     });
@@ -442,9 +449,15 @@ export function useGameRoom({
       };
       const scores: Record<string, number> = { ...current.scores };
 
+      const durationMs =
+        normalizeQuestionSeconds(current.settings.questionSeconds) * 1000;
       for (const [playerId, answer] of pendingEntries) {
         const isCorrect = answer.optionIndex === riddle.correctIndex;
-        const pointsEarned = calculatePoints(isCorrect, answer.elapsedMs);
+        const pointsEarned = calculatePoints(
+          isCorrect,
+          answer.elapsedMs,
+          durationMs
+        );
         roundAnswers[playerId] = {
           optionIndex: answer.optionIndex,
           elapsedMs: answer.elapsedMs,
@@ -807,7 +820,8 @@ export function useGameRoom({
         phase: "playing",
         riddleIds: selectedRiddles.map((riddle) => riddle.id),
         currentRound: 0,
-        phaseDurationMs: QUESTION_DURATION_MS,
+        phaseDurationMs:
+          normalizeQuestionSeconds(current.settings.questionSeconds) * 1000,
         phaseToken: current.phaseToken + 1,
         roundAnswers: {},
         scores: initialScores,
@@ -854,12 +868,13 @@ export function useGameRoom({
       if (current.roundAnswers[me]) return;
 
       const roundIndex = current.currentRound;
+      const durationMs =
+        current.phaseDurationMs > 0
+          ? current.phaseDurationMs
+          : QUESTION_DURATION_MS;
       const elapsedMs = Math.max(
         0,
-        Math.min(
-          QUESTION_DURATION_MS,
-          Date.now() - phaseStartedAtRef.current
-        )
+        Math.min(durationMs, Date.now() - phaseStartedAtRef.current)
       );
 
       setErrorMessage(null);
@@ -894,7 +909,7 @@ export function useGameRoom({
         } catch (err) {
           await refetch();
           if (mountedRef.current && !leftRef.current) {
-            setErrorMessage(mapRoomError(err));
+            setErrorMessage(mapRoomError(err, langRef.current));
           }
         }
       })();
@@ -928,7 +943,7 @@ export function useGameRoom({
         resetLifelineLocal();
         await refetch();
         if (mountedRef.current && !leftRef.current) {
-          setErrorMessage(mapRoomError(err));
+          setErrorMessage(mapRoomError(err, langRef.current));
         }
       }
     })();
@@ -1002,7 +1017,7 @@ export function useGameRoom({
       name:
         memberById.get(id)?.display_name ??
         roomState.playerNames[id] ??
-        "لاعب",
+        translate(lang, "common.playerFallback"),
       score: roomState.scores[id] ?? 0,
       isOnline: onlineIds.has(id),
       isHost: id === effectiveHostId,
@@ -1012,7 +1027,7 @@ export function useGameRoom({
 
     entries.sort((a, b) => {
       if (b.score !== a.score) return b.score - a.score;
-      return a.name.localeCompare(b.name, "ar");
+      return a.name.localeCompare(b.name, lang);
     });
 
     return entries.map((entry, idx) => ({
@@ -1029,6 +1044,7 @@ export function useGameRoom({
     roomState.playerNames,
     effectiveHostId,
     userId,
+    lang,
   ]);
 
   return {

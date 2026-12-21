@@ -8,15 +8,17 @@ import {
   type FormEvent,
 } from "react";
 import { useParams, useRouter } from "next/navigation";
-import { ArrowLeft, Loader2, User } from "lucide-react";
+import { ArrowLeft, ArrowRight, Loader2, User } from "lucide-react";
 import { GameScreen } from "@/components/GameScreen";
 import { LeaderboardScreen } from "@/components/LeaderboardScreen";
 import { LobbyScreen } from "@/components/LobbyScreen";
 import { Logo } from "@/components/ui/Logo";
+import { LangToggle } from "@/components/ui/LangToggle";
 import { Toast } from "@/components/ui/Toast";
 import { displayNameFor, useAuth } from "@/hooks/useAuth";
 import { useGameRoom } from "@/hooks/useGameRoom";
 import { ROOM_CODE_LENGTH, normalizeRoomCode } from "@/lib/game";
+import { useLang } from "@/lib/i18n";
 import {
   getRoomDisplayName,
   getStoredNickname,
@@ -34,6 +36,7 @@ export default function RoomPage() {
   const validCode = roomCode.length === ROOM_CODE_LENGTH;
 
   const { user, profile, loading: authLoading } = useAuth();
+  const { lang, t } = useLang();
 
   const [joinState, setJoinState] = useState<JoinState>("name");
   const [roomId, setRoomId] = useState<string | null>(null);
@@ -56,11 +59,11 @@ export default function RoomPage() {
         setRoomId(result.roomId);
         setJoinState("joined");
       } catch (err) {
-        setJoinError(mapRoomError(err));
+        setJoinError(mapRoomError(err, lang));
         setJoinState("error");
       }
     },
-    [roomCode]
+    [roomCode, lang]
   );
 
   // غير مسجل الدخول؟ حوّله لصفحة الدخول مع العودة لهذه الغرفة بعدها.
@@ -78,9 +81,9 @@ export default function RoomPage() {
     const initial =
       getRoomDisplayName(roomCode) ||
       getStoredNickname() ||
-      displayNameFor(user, profile);
+      displayNameFor(user, profile, lang);
     setNameInput(initial);
-  }, [user, profile, roomCode]);
+  }, [user, profile, roomCode, lang]);
 
   // دخل الغرفة دي قبل كده في نفس التبويب؟ ادخل على طول (تحديث صفحة مثلاً).
   useEffect(() => {
@@ -96,11 +99,11 @@ export default function RoomPage() {
     e.preventDefault();
     const trimmed = nameInput.trim();
     if (trimmed.length < 2) {
-      setNameError("اكتب اسماً من حرفين على الأقل للدخول للغرفة.");
+      setNameError(t("room.nameTooShort"));
       return;
     }
     if (trimmed.length > 20) {
-      setNameError("الحد الأقصى للاسم هو 20 حرفاً.");
+      setNameError(t("room.nameTooLong"));
       return;
     }
     setNameError(null);
@@ -108,20 +111,22 @@ export default function RoomPage() {
     void doJoin(trimmed);
   };
 
+  const ForwardIcon = lang === "ar" ? ArrowLeft : ArrowRight;
+
   if (!validCode) {
     return (
       <div className="flex flex-1 flex-col items-center justify-center gap-5 text-center">
-        <Logo size="sm" />
+        <div className="flex items-center gap-3"><Logo size="sm" /><LangToggle /></div>
         <Toast
           variant="error"
-          message="كود الغرفة غير صالح. ارجع للصفحة الرئيسية وأنشئ غرفة جديدة أو أدخل كوداً صحيحاً."
+          message={t("room.invalidCode")}
         />
         <button
           type="button"
           onClick={() => router.push("/")}
           className="cursor-pointer rounded-2xl bg-violet-600 px-6 py-3 text-sm font-bold text-white transition hover:bg-violet-500"
         >
-          العودة للرئيسية
+          {t("common.backToHome")}
         </button>
       </div>
     );
@@ -133,8 +138,8 @@ export default function RoomPage() {
         <Loader2 className="h-8 w-8 animate-spin text-violet-400" />
         <p className="text-sm font-bold text-slate-300">
           {authLoading
-            ? "جاري التحقق من حسابك..."
-            : "لازم تسجل دخول عشان تدخل الغرفة، جاري تحويلك..."}
+            ? t("common.checkingAccount")
+            : t("room.mustSignIn")}
         </p>
       </div>
     );
@@ -145,7 +150,7 @@ export default function RoomPage() {
       <div className="flex flex-1 flex-col items-center justify-center gap-4">
         <Loader2 className="h-8 w-8 animate-spin text-violet-400" />
         <p className="text-sm font-bold text-slate-300">
-          جاري دخول الغرفة...
+          {t("room.joining")}
         </p>
       </div>
     );
@@ -154,11 +159,11 @@ export default function RoomPage() {
   if (joinState === "error") {
     return (
       <div className="flex flex-1 flex-col items-center justify-center gap-5 text-center">
-        <Logo size="sm" />
+        <div className="flex items-center gap-3"><Logo size="sm" /><LangToggle /></div>
         <div className="w-full max-w-md space-y-3">
           <Toast
             variant="error"
-            message={joinError ?? "حصلت مشكلة في الاتصال، حاول تاني."}
+            message={joinError ?? t("error.room.generic")}
           />
           <button
             type="button"
@@ -168,14 +173,14 @@ export default function RoomPage() {
             }}
             className="w-full cursor-pointer rounded-2xl bg-gradient-to-l from-violet-600 to-fuchsia-600 px-6 py-3.5 text-sm font-extrabold text-white transition hover:brightness-110"
           >
-            حاول تاني
+            {t("common.retry")}
           </button>
           <button
             type="button"
             onClick={() => router.push("/")}
             className="w-full cursor-pointer rounded-2xl border border-white/10 bg-white/5 px-6 py-3 text-sm font-bold text-white transition hover:bg-white/10"
           >
-            العودة للرئيسية
+            {t("common.backToHome")}
           </button>
         </div>
       </div>
@@ -185,13 +190,13 @@ export default function RoomPage() {
   if (joinState === "name") {
     return (
       <div className="flex flex-1 flex-col items-center justify-center gap-6">
-        <Logo size="sm" />
+        <div className="flex items-center gap-3"><Logo size="sm" /><LangToggle /></div>
         <form
           onSubmit={handleSubmitName}
           className="animate-pop-in w-full max-w-sm space-y-4 rounded-3xl border border-white/10 bg-[#121629]/90 p-6 shadow-2xl"
         >
           <div className="text-center">
-            <p className="text-xs font-bold text-slate-400">أنت تنضم إلى الغرفة</p>
+            <p className="text-xs font-bold text-slate-400">{t("room.joiningTitle")}</p>
             <p
               dir="ltr"
               className="mt-1 font-mono text-3xl font-black tracking-[0.25em] text-amber-300"
@@ -206,7 +211,7 @@ export default function RoomPage() {
               className="flex items-center gap-2 text-sm font-bold text-slate-200"
             >
               <User className="h-4 w-4 text-violet-400" />
-              <span>اكتب اسمك للانضمام</span>
+              <span>{t("room.nameLabel")}</span>
             </label>
             <input
               id="join-nickname"
@@ -219,7 +224,7 @@ export default function RoomPage() {
                 setNameInput(e.target.value);
                 if (nameError) setNameError(null);
               }}
-              placeholder="مثال: عمر"
+              placeholder={t("room.namePlaceholder")}
               className="w-full rounded-2xl border border-white/10 bg-[#0c1020] px-4 py-3 text-base font-semibold text-white placeholder:text-slate-500 focus:border-violet-500 focus:outline-none focus:ring-2 focus:ring-violet-500/30"
             />
           </div>
@@ -230,8 +235,8 @@ export default function RoomPage() {
             type="submit"
             className="flex w-full cursor-pointer items-center justify-center gap-2 rounded-2xl bg-gradient-to-l from-violet-600 to-fuchsia-600 py-3.5 text-base font-extrabold text-white transition hover:brightness-110"
           >
-            <span>دخول الغرفة</span>
-            <ArrowLeft className="h-4 w-4" />
+            <span>{t("room.enterRoom")}</span>
+            <ForwardIcon className="h-4 w-4" />
           </button>
         </form>
       </div>
@@ -269,6 +274,7 @@ function ActiveRoom({
   displayName: string;
 }) {
   const router = useRouter();
+  const { lang, t } = useLang();
   const {
     connectionStatus,
     errorMessage,
@@ -305,29 +311,33 @@ function ActiveRoom({
   if (connectionStatus === "unconfigured") {
     return (
       <div className="flex flex-1 flex-col items-center justify-center gap-5">
-        <Logo size="sm" />
+        <div className="flex items-center gap-3"><Logo size="sm" /><LangToggle /></div>
         <div className="w-full max-w-md space-y-4 rounded-3xl border border-amber-400/25 bg-[#121629]/90 p-6">
           <Toast
             variant="info"
-            message="يلزم إعداد متغيرات Supabase قبل بدء اللعب الجماعي المباشر."
+            message={t("room.setupNeeded")}
           />
           <ol className="list-inside list-decimal space-y-2 text-sm leading-relaxed text-slate-300">
             <li>
-              انسخ الملف <code className="rounded bg-white/10 px-1.5 py-0.5 font-mono text-xs">.env.local.example</code> إلى{" "}
+              {t("room.setupStep1Before")}{" "}
+              <code className="rounded bg-white/10 px-1.5 py-0.5 font-mono text-xs">.env.local.example</code>{" "}
+              {t("room.setupStep1Middle")}{" "}
               <code className="rounded bg-white/10 px-1.5 py-0.5 font-mono text-xs">.env.local</code>.
             </li>
             <li>
-              ضع قيم <code className="rounded bg-white/10 px-1.5 py-0.5 font-mono text-xs">NEXT_PUBLIC_SUPABASE_URL</code> و{" "}
+              {t("room.setupStep2Before")}{" "}
+              <code className="rounded bg-white/10 px-1.5 py-0.5 font-mono text-xs">NEXT_PUBLIC_SUPABASE_URL</code>{" "}
+              {t("room.setupStep2Middle")}{" "}
               <code className="rounded bg-white/10 px-1.5 py-0.5 font-mono text-xs">NEXT_PUBLIC_SUPABASE_ANON_KEY</code>.
             </li>
-            <li>أعد تشغيل السيرفر ثم افتح الغرفة من جديد.</li>
+            <li>{t("room.setupStep3")}</li>
           </ol>
           <button
             type="button"
             onClick={() => router.push("/online")}
             className="w-full cursor-pointer rounded-2xl border border-white/10 bg-white/5 py-3 text-sm font-bold text-white transition hover:bg-white/10"
           >
-            العودة للعب الأونلاين
+            {t("common.backToOnline")}
           </button>
         </div>
       </div>
@@ -337,15 +347,15 @@ function ActiveRoom({
   if (roomClosed) {
     return (
       <div className="flex flex-1 flex-col items-center justify-center gap-5 text-center">
-        <Logo size="sm" />
+        <div className="flex items-center gap-3"><Logo size="sm" /><LangToggle /></div>
         <div className="w-full max-w-md space-y-3">
-          <Toast variant="info" message="الغرفة دي اتقفلت أو انتهت." />
+          <Toast variant="info" message={t("room.closed")} />
           <button
             type="button"
             onClick={() => router.push("/online")}
             className="w-full cursor-pointer rounded-2xl bg-gradient-to-l from-violet-600 to-fuchsia-600 px-6 py-3.5 text-sm font-extrabold text-white transition hover:brightness-110"
           >
-            العودة للعب الأونلاين
+            {t("common.backToOnline")}
           </button>
         </div>
       </div>
@@ -381,6 +391,7 @@ function ActiveRoom({
             currentRound={roomState.currentRound}
             totalRounds={roomState.riddleIds.length}
             remainingMs={remainingMs}
+            phaseDurationMs={roomState.phaseDurationMs}
             myScore={roomState.scores[userId] ?? 0}
             myAnswer={myAnswer}
             answeredCount={answeredCount}

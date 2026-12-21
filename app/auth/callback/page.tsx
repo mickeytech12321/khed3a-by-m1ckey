@@ -4,8 +4,10 @@ import { Suspense, useEffect, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Loader2 } from "lucide-react";
 import { Logo } from "@/components/ui/Logo";
+import { LangToggle } from "@/components/ui/LangToggle";
 import { Toast } from "@/components/ui/Toast";
 import { safeNextPath } from "@/lib/auth";
+import { useLang } from "@/lib/i18n";
 import { getSupabaseClient } from "@/lib/supabase";
 
 function CallbackInner() {
@@ -13,6 +15,7 @@ function CallbackInner() {
   const searchParams = useSearchParams();
   const ranRef = useRef(false);
   const [failed, setFailed] = useState(false);
+  const { t } = useLang();
 
   const next = safeNextPath(searchParams.get("next"));
 
@@ -76,11 +79,11 @@ function CallbackInner() {
   if (failed) {
     return (
       <div className="flex flex-1 flex-col items-center justify-center gap-5 text-center">
-        <Logo size="sm" />
+        <div className="flex items-center gap-3"><Logo size="sm" /><LangToggle /></div>
         <div className="w-full max-w-md space-y-4">
           <Toast
             variant="error"
-            message="رابط الدخول مش صالح أو انتهى. جرّب تسجل دخولك من جديد، أو اطلب رسالة تأكيد جديدة."
+            message={t("auth.linkInvalid")}
           />
           <button
             type="button"
@@ -89,7 +92,7 @@ function CallbackInner() {
             }
             className="w-full cursor-pointer rounded-2xl bg-gradient-to-l from-violet-600 to-fuchsia-600 px-6 py-3.5 text-sm font-extrabold text-white transition hover:brightness-110"
           >
-            الذهاب لتسجيل الدخول
+            {t("auth.goSignIn")}
           </button>
         </div>
       </div>
@@ -100,7 +103,7 @@ function CallbackInner() {
     <div className="flex flex-1 flex-col items-center justify-center gap-4">
       <Loader2 className="h-8 w-8 animate-spin text-violet-400" />
       <p className="text-sm font-bold text-slate-300">
-        جاري إتمام تسجيل الدخول...
+        {t("auth.finishingSignIn")}
       </p>
     </div>
   );

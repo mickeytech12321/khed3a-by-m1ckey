@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import {
   ArrowLeft,
+  ArrowRight,
   CheckCircle2,
   Flame,
   Home,
@@ -12,7 +13,12 @@ import {
   Trophy,
   WifiOff,
 } from "lucide-react";
-import { QUESTION_DURATION_MS, REVEAL_DURATION_MS, type CategoryFilter } from "@/lib/game";
+import {
+  DEFAULT_QUESTION_SECONDS,
+  REVEAL_DURATION_MS,
+  type CategoryFilter,
+} from "@/lib/game";
+import { useLang } from "@/lib/i18n";
 import {
   lifelineEliminations,
   prepareQuestions,
@@ -34,9 +40,15 @@ export function SoloGame({
 }: {
   initialCategory?: CategoryFilter;
 }) {
+  const { lang, t } = useLang();
+  const ForwardIcon = lang === "ar" ? ArrowLeft : ArrowRight;
   const [phase, setPhase] = useState<SoloPhase>("setup");
   const [rounds, setRounds] = useState(10);
   const [category, setCategory] = useState<CategoryFilter>(initialCategory);
+  const [questionSeconds, setQuestionSeconds] = useState(
+    DEFAULT_QUESTION_SECONDS
+  );
+  const questionDurationMs = questionSeconds * 1000;
 
   const [questions, setQuestions] = useState<PreparedQuestion[]>([]);
   const [currentRound, setCurrentRound] = useState(0);
@@ -80,7 +92,12 @@ export function SoloGame({
     (optionIndex: number | null) => {
       if (!question || answer) return;
       const elapsed = Date.now() - questionStartedAtRef.current;
-      const result = scoreAnswer(question, optionIndex, elapsed);
+      const result = scoreAnswer(
+        question,
+        optionIndex,
+        elapsed,
+        questionDurationMs
+      );
       setAnswer(result);
       setScore((s) => s + result.pointsEarned);
       if (result.isCorrect) {
@@ -95,7 +112,7 @@ export function SoloGame({
       }
       setPhase("reveal");
     },
-    [question, answer]
+    [question, answer, questionDurationMs]
   );
 
   const advance = useCallback(() => {
@@ -125,7 +142,7 @@ export function SoloGame({
   }, [phase, score, correctCount, questions.length, bestStreak]);
 
   const playingRemaining = usePhaseTimer(
-    QUESTION_DURATION_MS,
+    questionDurationMs,
     phase === "playing",
     () => finishQuestion(null),
     currentRound
@@ -154,12 +171,13 @@ export function SoloGame({
         <header className="animate-fade-up flex flex-col items-center gap-2 text-center">
           <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-3 py-1 text-xs font-semibold text-emerald-200">
             <WifiOff className="h-3.5 w-3.5" />
-            <span>يشتغل من غير نت خالص</span>
+            <span>{t("common.worksOffline")}</span>
           </span>
-          <h1 className="text-3xl font-black text-white sm:text-4xl">اللعب الفردي</h1>
+          <h1 className="text-3xl font-black text-white sm:text-4xl">
+            {t("solo.title")}
+          </h1>
           <p className="max-w-md text-sm leading-relaxed text-slate-400 sm:text-base">
-            جاوب على ألغاز الخدعة لوحدك، اجمع نقاط على قد سرعتك، وحاول تكسر
-            أحسن نتيجة ليك.
+            {t("solo.subtitle")}
           </p>
         </header>
 
@@ -168,12 +186,16 @@ export function SoloGame({
             <div className="rounded-2xl border border-amber-400/25 bg-amber-400/10 p-3 text-center">
               <Trophy className="mx-auto mb-1 h-4 w-4 text-amber-300" />
               <p className="text-lg font-black text-white">{stats.bestScore}</p>
-              <p className="text-[11px] font-bold text-slate-400">أحسن نتيجة</p>
+              <p className="text-[11px] font-bold text-slate-400">
+                {t("solo.bestScore")}
+              </p>
             </div>
             <div className="rounded-2xl border border-white/10 bg-white/[0.04] p-3 text-center">
               <Flame className="mx-auto mb-1 h-4 w-4 text-orange-400" />
               <p className="text-lg font-black text-white">{stats.bestStreak}</p>
-              <p className="text-[11px] font-bold text-slate-400">أطول سلسلة صح</p>
+              <p className="text-[11px] font-bold text-slate-400">
+                {t("solo.bestStreak")}
+              </p>
             </div>
             <div className="rounded-2xl border border-white/10 bg-white/[0.04] p-3 text-center">
               <Target className="mx-auto mb-1 h-4 w-4 text-violet-300" />
@@ -181,9 +203,11 @@ export function SoloGame({
                 {stats.totalAnswered > 0
                   ? Math.round((stats.totalCorrect / stats.totalAnswered) * 100)
                   : 0}
-                ٪
+                {t("common.percent")}
               </p>
-              <p className="text-[11px] font-bold text-slate-400">دقة إجاباتك</p>
+              <p className="text-[11px] font-bold text-slate-400">
+                {t("solo.accuracy")}
+              </p>
             </div>
           </section>
         )}
@@ -194,8 +218,10 @@ export function SoloGame({
             onRoundsChange={setRounds}
             category={category}
             onCategoryChange={setCategory}
+            questionSeconds={questionSeconds}
+            onQuestionSecondsChange={setQuestionSeconds}
             onStart={startGame}
-            startLabel="ابدأ التحدي"
+            startLabel={t("solo.start")}
           />
         </div>
 
@@ -204,7 +230,7 @@ export function SoloGame({
           className="inline-flex items-center gap-1.5 text-sm font-bold text-slate-400 transition hover:text-white"
         >
           <Home className="h-4 w-4" />
-          <span>الرجوع للصفحة الرئيسية</span>
+          <span>{t("common.backHome")}</span>
         </Link>
       </div>
     );
@@ -217,17 +243,21 @@ export function SoloGame({
           <div className="mx-auto mb-3 flex h-16 w-16 items-center justify-center rounded-2xl bg-gradient-to-br from-amber-300 to-amber-500 text-slate-950 shadow-lg shadow-amber-500/30">
             <Trophy className="h-9 w-9" strokeWidth={2.2} />
           </div>
-          <p className="text-xs font-bold tracking-wide text-amber-300">نتيجتك النهائية</p>
-          <h1 className="mt-1 text-4xl font-black text-white">{score} نقطة</h1>
+          <p className="text-xs font-bold tracking-wide text-amber-300">
+            {t("solo.finalScore")}
+          </p>
+          <h1 className="mt-1 text-4xl font-black text-white">
+            {t("common.points", { points: score })}
+          </h1>
           {isNewBest ? (
             <p className="mt-2 inline-flex items-center gap-1.5 rounded-full bg-emerald-500/20 px-3 py-1 text-xs font-black text-emerald-200">
               <CheckCircle2 className="h-3.5 w-3.5" />
-              رقم قياسي جديد!
+              {t("solo.newRecord")}
             </p>
           ) : (
             stats && (
               <p className="mt-2 text-sm font-bold text-slate-300">
-                أحسن نتيجة ليك: {stats.bestScore} نقطة
+                {t("solo.bestScoreIs", { score: stats.bestScore })}
               </p>
             )
           )}
@@ -238,15 +268,24 @@ export function SoloGame({
             <p className="text-lg font-black text-white">
               {correctCount}/{questions.length}
             </p>
-            <p className="text-[11px] font-bold text-slate-400">إجابات صح</p>
+            <p className="text-[11px] font-bold text-slate-400">
+              {t("solo.correctAnswers")}
+            </p>
           </div>
           <div className="rounded-2xl border border-white/10 bg-[#121629]/90 p-3 text-center">
-            <p className="text-lg font-black text-white">{accuracy}٪</p>
-            <p className="text-[11px] font-bold text-slate-400">الدقة</p>
+            <p className="text-lg font-black text-white">
+              {accuracy}
+              {t("common.percent")}
+            </p>
+            <p className="text-[11px] font-bold text-slate-400">
+              {t("solo.accuracy")}
+            </p>
           </div>
           <div className="rounded-2xl border border-white/10 bg-[#121629]/90 p-3 text-center">
             <p className="text-lg font-black text-white">{bestStreak}</p>
-            <p className="text-[11px] font-bold text-slate-400">أطول سلسلة</p>
+            <p className="text-[11px] font-bold text-slate-400">
+              {t("solo.longestStreak")}
+            </p>
           </div>
         </section>
 
@@ -257,21 +296,21 @@ export function SoloGame({
             className="flex w-full cursor-pointer items-center justify-center gap-2 rounded-2xl bg-gradient-to-l from-violet-600 via-fuchsia-600 to-violet-600 px-6 py-4 text-base font-black text-white shadow-xl shadow-violet-600/25 transition hover:brightness-110 active:scale-[0.98]"
           >
             <RotateCcw className="h-5 w-5" />
-            <span>العب تاني</span>
+            <span>{t("solo.playAgain")}</span>
           </button>
           <button
             type="button"
             onClick={() => setPhase("setup")}
             className="w-full cursor-pointer rounded-2xl border border-white/10 bg-white/5 py-3 text-sm font-bold text-white transition hover:bg-white/10"
           >
-            غيّر الإعدادات
+            {t("solo.changeSettings")}
           </button>
           <Link
             href="/"
             className="inline-flex items-center justify-center gap-1.5 py-1 text-sm font-bold text-slate-400 transition hover:text-white"
           >
             <Home className="h-4 w-4" />
-            <span>الصفحة الرئيسية</span>
+            <span>{t("common.home")}</span>
           </Link>
         </div>
       </div>
@@ -295,11 +334,12 @@ export function SoloGame({
       eliminatedOptionIndices={eliminated}
       onSubmitAnswer={(i) => finishQuestion(i)}
       onUseLifeline={useLifeline}
+      questionDurationMs={questionDurationMs}
       headerExtra={
         streak >= 2 ? (
           <span className="inline-flex items-center gap-1 rounded-xl border border-orange-400/30 bg-orange-400/10 px-2.5 py-1.5 text-xs font-extrabold text-orange-300">
             <Flame className="h-3.5 w-3.5" />
-            <span>{streak} صح ورا بعض</span>
+            <span>{t("solo.streakChip", { streak })}</span>
           </span>
         ) : undefined
       }
@@ -309,8 +349,8 @@ export function SoloGame({
           onClick={advance}
           className="mt-4 flex w-full cursor-pointer items-center justify-center gap-2 rounded-2xl bg-gradient-to-l from-violet-600 via-fuchsia-600 to-violet-600 px-5 py-3 text-sm font-black text-white shadow-lg shadow-violet-600/25 transition hover:brightness-110 active:scale-[0.98]"
         >
-          <span>{isLastRound ? "شوف النتيجة" : "السؤال اللي بعده"}</span>
-          <ArrowLeft className="h-4 w-4" />
+          <span>{isLastRound ? t("solo.seeResult") : t("solo.nextQuestion")}</span>
+          <ForwardIcon className="h-4 w-4" />
         </button>
       }
     />

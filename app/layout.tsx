@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import { Cairo } from "next/font/google";
 import { PwaRegister } from "@/components/PwaRegister";
+import { LanguageProvider } from "@/lib/i18n";
 import "./globals.css";
 
 const cairo = Cairo({
@@ -40,12 +41,14 @@ export default function RootLayout({
   return (
     <html lang="ar" dir="rtl" className={`dark ${cairo.variable}`}>
       <body className="font-sans antialiased text-slate-100 selection:bg-violet-500/40 selection:text-white">
-        <div className="relative min-h-dvh khed3a-grid-bg">
-          <main className="relative z-10 mx-auto flex min-h-dvh w-full max-w-6xl flex-col px-4 py-6 sm:px-6 sm:py-8">
-            {children}
-          </main>
-        </div>
-        <PwaRegister />
+        <LanguageProvider>
+          <div className="relative min-h-dvh khed3a-grid-bg">
+            <main className="relative z-10 mx-auto flex min-h-dvh w-full max-w-6xl flex-col px-4 py-6 sm:px-6 sm:py-8">
+              {children}
+            </main>
+          </div>
+          <PwaRegister />
+        </LanguageProvider>
       </body>
     </html>
   );

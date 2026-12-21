@@ -9,14 +9,16 @@ import {
   Users,
   XCircle,
 } from "lucide-react";
-import { CATEGORY_MAP, type Riddle } from "@/data/riddles";
+import { CATEGORY_MAP, categoryText, riddleText, type Riddle } from "@/data/riddles";
 import {
-  ARABIC_OPTION_LETTERS,
   QUESTION_DURATION_MS,
   REVEAL_DURATION_MS,
+  optionLetters,
   type GamePhase,
   type PlayerAnswer,
 } from "@/lib/game";
+import { useLang } from "@/lib/i18n";
+import { LangToggle } from "@/components/ui/LangToggle";
 
 interface GameScreenProps {
   phase: GamePhase;
@@ -24,6 +26,8 @@ interface GameScreenProps {
   currentRound: number;
   totalRounds: number;
   remainingMs: number;
+  /** مدة مرحلة السؤال الحالية بالمللي ثانية (من حالة الغرفة) */
+  phaseDurationMs: number;
   myScore: number;
   myAnswer: PlayerAnswer | null;
   answeredCount: number;
@@ -41,6 +45,7 @@ export function GameScreen({
   currentRound,
   totalRounds,
   remainingMs,
+  phaseDurationMs,
   myScore,
   myAnswer,
   answeredCount,
@@ -51,10 +56,17 @@ export function GameScreen({
   onUseLifeline,
   onLeave,
 }: GameScreenProps) {
+  const { lang, t } = useLang();
   const isReveal = phase === "reveal";
-  const category = CATEGORY_MAP[riddle.category];
+  const category = categoryText(CATEGORY_MAP[riddle.category], lang);
+  const text = riddleText(riddle, lang);
+  const letters = optionLetters(lang);
 
-  const totalDuration = isReveal ? REVEAL_DURATION_MS : QUESTION_DURATION_MS;
+  const totalDuration = isReveal
+    ? REVEAL_DURATION_MS
+    : phaseDurationMs > 0
+      ? phaseDurationMs
+      : QUESTION_DURATION_MS;
   const progressPercent = Math.max(
     0,
     Math.min(100, (remainingMs / totalDuration) * 100)
@@ -79,18 +91,22 @@ export function GameScreen({
       <header className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2">
           <span className="rounded-xl border border-white/10 bg-[#121629] px-3 py-1.5 text-xs font-extrabold text-white sm:text-sm">
-            جولة{" "}
-            <span className="text-violet-300">{currentRound + 1}</span> من{" "}
-            {totalRounds}
+            {t("common.roundOf", {
+              current: currentRound + 1,
+              total: totalRounds,
+            })}
           </span>
           <span className="inline-flex items-center gap-1 rounded-xl border border-white/10 bg-white/[0.04] px-2.5 py-1.5 text-xs font-bold text-slate-200">
-            <span>{category.emoji}</span>
+            <span>{CATEGORY_MAP[riddle.category].emoji}</span>
             <span>{category.shortLabel}</span>
           </span>
         </div>
 
         <div className="flex items-center gap-2">
-          <span className="inline-flex items-center gap-1.5 rounded-xl border border-white/10 bg-white/[0.04] px-2.5 py-1.5 text-xs font-bold text-slate-300">
+          <span
+            className="inline-flex items-center gap-1.5 rounded-xl border border-white/10 bg-white/[0.04] px-2.5 py-1.5 text-xs font-bold text-slate-300"
+            aria-label={t("game.answeredAria")}
+          >
             <Users className="h-3.5 w-3.5 text-violet-400" />
             <span>
               {answeredCount}/{totalPlayers}
@@ -100,6 +116,7 @@ export function GameScreen({
             <Trophy className="h-3.5 w-3.5" />
             <span>{myScore}</span>
           </span>
+          <LangToggle />
           {onLeave && (
             <button
               type="button"
@@ -107,7 +124,7 @@ export function GameScreen({
               className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-white/10 bg-white/[0.04] px-2.5 py-1.5 text-xs font-bold text-slate-300 transition hover:border-rose-400/40 hover:text-rose-300"
             >
               <LogOut className="h-3.5 w-3.5" />
-              مغادرة
+              {t("game.leave")}
             </button>
           )}
         </div>
@@ -123,11 +140,11 @@ export function GameScreen({
             <span>
               {isReveal
                 ? isLastRound
-                  ? "عرض النتائج النهائية..."
-                  : "الانتقال للجولة التالية..."
+                  ? t("common.showingFinal")
+                  : t("common.nextRoundSoon")
                 : myAnswer
-                  ? "في انتظار باقي اللاعبين..."
-                  : "الوقت المتبقي"}
+                  ? t("game.waitingOthers")
+                  : t("common.timeLeft")}
             </span>
           </span>
           <span
@@ -135,7 +152,8 @@ export function GameScreen({
               isUrgent ? "scale-110 text-rose-400 transition" : "text-white"
             }`}
           >
-            {secondsLeft}ث
+            {secondsLeft}
+            {t("common.secondsShort")}
           </span>
         </div>
 
@@ -150,7 +168,7 @@ export function GameScreen({
       {/* بطاقة السؤال */}
       <section className="animate-pop-in rounded-3xl border border-white/10 bg-[#121629]/90 p-5 shadow-2xl shadow-black/40 sm:p-7">
         <h1 className="text-center text-lg font-extrabold leading-relaxed text-white sm:text-2xl sm:leading-relaxed">
-          {riddle.question}
+          {text.question}
         </h1>
       </section>
 
@@ -160,24 +178,20 @@ export function GameScreen({
           type="button"
           disabled={!canUseLifeline}
           onClick={onUseLifeline}
-          className={`inline-flex items-center gap-2 rounded-2xl border px-4 py-2.5 text-xs font-extrabold transition sm:text-sm ${
+          className={`inline-flex min-h-[44px] items-center gap-2 rounded-2xl border px-4 py-2.5 text-xs font-extrabold transition sm:text-sm ${
             canUseLifeline
               ? "cursor-pointer border-amber-400/50 bg-gradient-to-l from-amber-500/20 to-yellow-500/10 text-amber-200 shadow-lg shadow-amber-500/10 hover:border-amber-300 hover:bg-amber-400/25 active:scale-95"
               : "cursor-not-allowed border-white/10 bg-white/[0.03] text-slate-500"
           }`}
         >
           <Sparkles className="h-4 w-4" />
-          <span>
-            {hasUsedLifeline
-              ? "تم استخدام كارت الخدعة"
-              : "كارت الخدعة — احذف إجابتين (مرة واحدة)"}
-          </span>
+          <span>{hasUsedLifeline ? t("common.lifelineUsed") : t("common.lifeline")}</span>
         </button>
       </div>
 
       {/* الاختيارات الأربعة */}
       <section className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-        {riddle.options.map((option, index) => {
+        {text.options.map((option, index) => {
           const isEliminated =
             !isReveal && eliminatedOptionIndices.includes(index);
           const isSelected = myAnswer?.optionIndex === index;
@@ -226,12 +240,12 @@ export function GameScreen({
               type="button"
               disabled={isReveal || isEliminated || Boolean(myAnswer)}
               onClick={() => onSubmitAnswer(index)}
-              className={`flex min-h-[64px] items-center gap-3 rounded-2xl border p-4 text-right text-sm font-bold transition duration-200 sm:text-base ${cardClass}`}
+              className={`flex min-h-[64px] items-center gap-3 rounded-2xl border p-4 text-start text-sm font-bold transition duration-200 sm:text-base ${cardClass}`}
             >
               <span
                 className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl text-sm font-black transition ${badgeClass}`}
               >
-                {ARABIC_OPTION_LETTERS[index]}
+                {letters[index]}
               </span>
               <span className="flex-1 leading-snug">{option}</span>
               {statusIcon}
@@ -257,9 +271,9 @@ export function GameScreen({
             >
               {myAnswer
                 ? myAnswer.isCorrect
-                  ? "إجابة عبقرية!"
-                  : "وقعت في الخدعة!"
-                : "انتهى الوقت!"}
+                  ? t("common.correct")
+                  : t("common.wrong")
+                : t("common.timeUp")}
             </h2>
             <span
               className={`rounded-full px-3 py-1 text-xs font-black ${
@@ -269,12 +283,12 @@ export function GameScreen({
               }`}
             >
               {myAnswer?.isCorrect
-                ? `+${myAnswer.pointsEarned} نقطة`
-                : "+0 نقطة"}
+                ? t("common.plusPoints", { points: myAnswer.pointsEarned })
+                : t("common.zeroPoints")}
             </span>
           </div>
           <p className="text-sm leading-relaxed text-slate-200">
-            {riddle.explanation}
+            {text.explanation}
           </p>
         </section>
       )}

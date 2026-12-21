@@ -1,3 +1,4 @@
+import { translate, type Lang } from "@/lib/i18n";
 import { getSupabaseClient } from "@/lib/supabase";
 
 /**
@@ -103,41 +104,41 @@ function errorMessageOf(err: unknown): string {
   return "";
 }
 
-export function mapAuthError(err: unknown): string {
+export function mapAuthError(err: unknown, lang: Lang = "ar"): string {
   const message = errorMessageOf(err);
   const lower = message.toLowerCase();
 
   if (lower.includes("captcha")) {
-    return "التحقق الأمني انتهى أو ما كملش، حاول تاني.";
+    return translate(lang, "error.auth.captcha");
   }
   if (message.includes("Invalid login credentials")) {
-    return "الإيميل أو كلمة السر غلط.";
+    return translate(lang, "error.auth.invalidCredentials");
   }
   if (message.includes("Email not confirmed")) {
-    return "لسه ما أكدتش إيميلك، افتح الرسالة اللي وصلتك واضغط رابط التأكيد.";
+    return translate(lang, "error.auth.emailNotConfirmed");
   }
   if (
     lower.includes("already registered") ||
     lower.includes("already exists")
   ) {
-    return "الإيميل ده مسجل قبل كده، سجل دخول.";
+    return translate(lang, "error.auth.alreadyRegistered");
   }
   if (message.includes("Password should be at least")) {
-    return "كلمة السر لازم تكون 8 حروف على الأقل.";
+    return translate(lang, "error.auth.passwordShort");
   }
   if (
     lower.includes("rate limit") ||
     lower.includes("too many") ||
     lower.includes("you can only request")
   ) {
-    return "حاولت كتير، استنى شوية وحاول تاني.";
+    return translate(lang, "error.auth.rateLimit");
   }
   if (
     lower.includes("unable to validate email") ||
     lower.includes("invalid email") ||
     lower.includes("email address")
   ) {
-    return "اتأكد إن الإيميل مكتوب صح.";
+    return translate(lang, "error.auth.invalidEmail");
   }
-  return "حصلت مشكلة، حاول تاني.";
+  return translate(lang, "error.auth.generic");
 }

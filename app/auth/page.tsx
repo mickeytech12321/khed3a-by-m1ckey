@@ -11,8 +11,9 @@ import {
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import Script from "next/script";
-import { ArrowRight, Loader2, Lock, Mail } from "lucide-react";
+import { ArrowLeft, ArrowRight, Loader2, Lock, Mail } from "lucide-react";
 import { Logo } from "@/components/ui/Logo";
+import { LangToggle } from "@/components/ui/LangToggle";
 import { Toast } from "@/components/ui/Toast";
 import { useAuth } from "@/hooks/useAuth";
 import {
@@ -23,6 +24,7 @@ import {
   signInWithPassword,
   signUpWithPassword,
 } from "@/lib/auth";
+import { useLang } from "@/lib/i18n";
 
 const TURNSTILE_SITE_KEY = process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY ?? "";
 
@@ -74,6 +76,7 @@ function AuthForm() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const { user, loading: authLoading } = useAuth();
+  const { lang, t } = useLang();
 
   const next = safeNextPath(searchParams.get("next"));
   const initialMode = searchParams.get("mode") === "signup" ? "signup" : "signin";
@@ -93,6 +96,7 @@ function AuthForm() {
   const [scriptReady, setScriptReady] = useState(false);
   const captchaContainerRef = useRef<HTMLDivElement | null>(null);
   const captchaWidgetIdRef = useRef<string | null>(null);
+  const captchaLangRef = useRef<string | null>(null);
   const emailAuthAvailable = Boolean(TURNSTILE_SITE_KEY);
 
   const renderCaptcha = useCallback(() => {
@@ -100,27 +104,40 @@ function AuthForm() {
     const turnstile = window.turnstile;
     const container = captchaContainerRef.current;
     if (!turnstile || !container || captchaWidgetIdRef.current) return;
+    const language = lang === "en" ? "en" : "ar";
     captchaWidgetIdRef.current = turnstile.render(container, {
       sitekey: TURNSTILE_SITE_KEY,
       theme: "dark",
-      language: "ar",
+      language,
       callback: (token: string) => setCaptchaToken(token),
       "expired-callback": () => setCaptchaToken(null),
       "error-callback": () => setCaptchaToken(null),
     });
-  }, []);
+    captchaLangRef.current = language;
+  }, [lang]);
 
   const setCaptchaContainer = useCallback((el: HTMLDivElement | null) => {
     captchaContainerRef.current = el;
     if (!el && captchaWidgetIdRef.current) {
       window.turnstile?.remove(captchaWidgetIdRef.current);
       captchaWidgetIdRef.current = null;
+      captchaLangRef.current = null;
     }
   }, []);
 
   // رسم الودجت عند جاهزية السكربت والحاوية (مع إعادة محاولة دورية احتياطاً).
   useEffect(() => {
     if (!emailAuthAvailable) return;
+    const desiredLanguage = lang === "en" ? "en" : "ar";
+    if (
+      captchaWidgetIdRef.current &&
+      captchaLangRef.current !== desiredLanguage
+    ) {
+      window.turnstile?.remove(captchaWidgetIdRef.current);
+      captchaWidgetIdRef.current = null;
+      captchaLangRef.current = null;
+      setCaptchaToken(null);
+    }
     renderCaptcha();
     const interval = setInterval(() => {
       if (captchaWidgetIdRef.current) {
@@ -130,7 +147,7 @@ function AuthForm() {
       renderCaptcha();
     }, 250);
     return () => clearInterval(interval);
-  }, [emailAuthAvailable, renderCaptcha, scriptReady, confirmationSent]);
+  }, [emailAuthAvailable, renderCaptcha, scriptReady, confirmationSent, lang]);
 
   const resetCaptcha = useCallback(() => {
     setCaptchaToken(null);
@@ -152,19 +169,19 @@ function AuthForm() {
 
     const trimmedEmail = email.trim();
     if (!trimmedEmail) {
-      setError("اكتب إيميلك الأول.");
+      setError(t("auth.emailRequired"));
       return;
     }
     if (mode === "signup" && password.length < 8) {
-      setError("كلمة السر لازم تكون 8 حروف على الأقل.");
+      setError(t("auth.passwordHint"));
       return;
     }
     if (!password) {
-      setError("اكتب كلمة السر.");
+      setError(t("auth.passwordRequired"));
       return;
     }
     if (!captchaToken) {
-      setError("استنى لحظة لحد ما يخلص التحقق الأمني.");
+      setError(t("auth.waitSecurity"));
       return;
     }
 
@@ -188,13 +205,13 @@ function AuthForm() {
       }
       // حساب مسجل ومؤكد من قبل: Supabase يرجّع مستخدماً بلا هويات بدل خطأ صريح.
       if (data.user && (data.user.identities?.length ?? 0) === 0) {
-        setError("الإيميل ده مسجل قبل كده، سجل دخول.");
+        setError(t("auth.emailRegistered"));
         setMode("signin");
         return;
       }
       setConfirmationSent(true);
     } catch (err) {
-      setError(mapAuthError(err));
+      setError(mapAuthError(err, lang));
     } finally {
       // التوكن أحادي الاستخدام: إعادة ضبط الودجت بعد أي محاولة.
       resetCaptcha();
@@ -208,14 +225,14 @@ function AuthForm() {
     try {
       await signInWithGoogle(next);
     } catch (err) {
-      setError(mapAuthError(err));
+      setError(mapAuthError(err, lang));
       setBusy(null);
     }
   };
 
   const handleResend = async () => {
     if (!captchaToken) {
-      setError("استنى لحظة لحد ما يخلص التحقق الأمني.");
+      setError(t("auth.waitSecurity"));
       return;
     }
     setError(null);
@@ -224,7 +241,7 @@ function AuthForm() {
       await resendConfirmation(email.trim(), next, captchaToken);
       setResent(true);
     } catch (err) {
-      setError(mapAuthError(err));
+      setError(mapAuthError(err, lang));
     } finally {
       resetCaptcha();
       setBusy(null);
@@ -239,7 +256,7 @@ function AuthForm() {
       <div ref={setCaptchaContainer} className="flex justify-center" />
       {!captchaToken && (
         <p className="text-center text-xs font-semibold text-slate-500">
-          جاري التحقق الأمني...
+          {t("auth.checkingSecurity")}
         </p>
       )}
     </div>
@@ -257,9 +274,11 @@ function AuthForm() {
       ) : (
         <GoogleIcon />
       )}
-      <span>المتابعة بجوجل</span>
+      <span>{t("auth.google")}</span>
     </button>
   );
+
+  const BackIcon = lang === "ar" ? ArrowRight : ArrowLeft;
 
   return (
     <div className="flex flex-1 flex-col items-center justify-center gap-6 py-4 sm:py-8">
@@ -272,27 +291,29 @@ function AuthForm() {
       )}
 
       <header className="animate-fade-up flex flex-col items-center gap-3">
-        <Logo size="lg" subtitle />
+        <Logo size="lg" subtitle={lang === "ar"} />
+        {lang === "en" && <p className="mt-1 max-w-sm text-center text-sm text-slate-400 sm:text-base">{t("common.tagline")}</p>}
       </header>
+
+      <div className="flex w-full max-w-md justify-end"><LangToggle /></div>
 
       <section className="animate-pop-in w-full max-w-md rounded-3xl border border-white/10 bg-[#121629]/85 p-5 shadow-2xl shadow-black/40 backdrop-blur-xl sm:p-7">
         {confirmationSent ? (
           <div className="space-y-4">
             <Toast
               variant="success"
-              message="بعتنا لك رسالة تأكيد على إيميلك"
+              message={t("auth.confirmSent")}
             />
             <p className="text-sm leading-relaxed text-slate-300">
-              افتح الرسالة اللي وصلتك على{" "}
+              {t("auth.confirmBefore")}{" "}
               <span dir="ltr" className="font-bold text-white">
                 {email.trim()}
               </span>{" "}
-              واضغط رابط التأكيد عشان تفعّل حسابك وتكمل. لو مش لاقيها، بص في
-              مجلد الـ Spam أو الرسائل غير المرغوبة.
+              {t("auth.confirmAfter")}
             </p>
             {error && <Toast variant="error" message={error} />}
             {resent && (
-              <Toast variant="info" message="بعتنا رسالة التأكيد مرة تانية." />
+              <Toast variant="info" message={t("auth.resent")} />
             )}
             {captchaBlock}
             <button
@@ -304,7 +325,7 @@ function AuthForm() {
               {busy === "resend" && (
                 <Loader2 className="h-5 w-5 animate-spin" />
               )}
-              <span>إعادة إرسال رسالة التأكيد</span>
+              <span>{t("auth.resend")}</span>
             </button>
             <button
               type="button"
@@ -314,19 +335,19 @@ function AuthForm() {
               }}
               className="w-full cursor-pointer text-center text-sm font-bold text-violet-300 transition hover:text-violet-200"
             >
-              أكدت إيميلي، عايز أسجل دخول
+              {t("auth.confirmedSignIn")}
             </button>
           </div>
         ) : !emailAuthAvailable ? (
           <div className="space-y-5">
             <Toast
               variant="info"
-              message="تسجيل الدخول بالإيميل غير متاح مؤقتاً — استخدم جوجل"
+              message={t("auth.emailUnavailable")}
             />
             {error && <Toast variant="error" message={error} />}
             {googleButton}
             <p className="text-center text-xs font-semibold leading-relaxed text-slate-500">
-              حساب واحد لكل ألعاب ميكي (خدعة، Guess the Number...)
+              {t("auth.oneAccount")}
             </p>
           </div>
         ) : (
@@ -345,7 +366,7 @@ function AuthForm() {
                     : "text-slate-400 hover:text-white"
                 }`}
               >
-                تسجيل الدخول
+                {t("auth.tabSignIn")}
               </button>
               <button
                 type="button"
@@ -359,7 +380,7 @@ function AuthForm() {
                     : "text-slate-400 hover:text-white"
                 }`}
               >
-                حساب جديد
+                {t("auth.tabSignUp")}
               </button>
             </div>
 
@@ -370,7 +391,7 @@ function AuthForm() {
                   className="flex items-center gap-2 text-sm font-bold text-slate-200"
                 >
                   <Mail className="h-4 w-4 text-violet-400" />
-                  <span>الإيميل</span>
+                  <span>{t("auth.email")}</span>
                 </label>
                 <input
                   id="auth-email"
@@ -393,7 +414,7 @@ function AuthForm() {
                   className="flex items-center gap-2 text-sm font-bold text-slate-200"
                 >
                   <Lock className="h-4 w-4 text-violet-400" />
-                  <span>كلمة السر</span>
+                  <span>{t("auth.password")}</span>
                 </label>
                 <input
                   id="auth-password"
@@ -413,7 +434,7 @@ function AuthForm() {
                 />
                 {mode === "signup" && (
                   <p className="text-xs font-semibold text-slate-500">
-                    كلمة السر لازم تكون 8 حروف على الأقل.
+                    {t("auth.passwordHint")}
                   </p>
                 )}
               </div>
@@ -431,21 +452,21 @@ function AuthForm() {
                   <Loader2 className="h-5 w-5 animate-spin" />
                 )}
                 <span>
-                  {mode === "signin" ? "تسجيل الدخول" : "إنشاء الحساب"}
+                  {mode === "signin" ? t("auth.submitSignIn") : t("auth.submitSignUp")}
                 </span>
               </button>
             </form>
 
             <div className="flex items-center gap-3 text-xs font-semibold text-slate-500">
               <span className="h-px flex-1 bg-white/10" />
-              <span>أو</span>
+              <span>{t("auth.or")}</span>
               <span className="h-px flex-1 bg-white/10" />
             </div>
 
             {googleButton}
 
             <p className="text-center text-xs font-semibold leading-relaxed text-slate-500">
-              حساب واحد لكل ألعاب ميكي (خدعة، Guess the Number...)
+              {t("auth.oneAccount")}
             </p>
           </div>
         )}
@@ -455,8 +476,8 @@ function AuthForm() {
         href="/"
         className="inline-flex items-center gap-1.5 text-sm font-bold text-slate-400 transition hover:text-white"
       >
-        <ArrowRight className="h-4 w-4" />
-        <span>الرجوع للصفحة الرئيسية</span>
+        <BackIcon className="h-4 w-4" />
+        <span>{t("common.backHome")}</span>
       </Link>
     </div>
   );

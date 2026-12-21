@@ -1,5 +1,5 @@
 /* Khed3a service worker — يجعل اللعبة تعمل أوفلاين بعد أول زيارة */
-const CACHE = "khed3a-v2";
+const CACHE = "khed3a-v3";
 const PRECACHE = [
   "/",
   "/solo",
