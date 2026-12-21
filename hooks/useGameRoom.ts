@@ -30,6 +30,8 @@ import {
   type RoomVersionInfo,
 } from "@/lib/rooms";
 import {
+  SUPABASE_ANON_KEY,
+  SUPABASE_URL,
   getRoomTopicName,
   getSupabaseClient,
   isSupabaseConfigured,
@@ -61,6 +63,33 @@ export interface LeaderboardEntry {
 
 /** نافذة اعتبار العضو متصلاً بناءً على آخر نبضة (heartbeat كل 15 ثانية). */
 const ONLINE_WINDOW_MS = 45_000;
+
+/**
+ * مغادرة فورية عند إغلاق التبويب/التنقّل بعيداً: طلب keepalive مباشر
+ * لدالة khed3a_leave_room حتى لا تنتظر الغرفة انتهاء مهلة النبضة.
+ */
+function sendLeaveBeacon(roomId: string): void {
+  try {
+    const ref = SUPABASE_URL.match(/https:\/\/([^.]+)\.supabase\.co/)?.[1];
+    if (!ref) return;
+    const raw = window.localStorage.getItem(`sb-${ref}-auth-token`);
+    if (!raw) return;
+    const parsed = JSON.parse(raw) as { access_token?: string };
+    if (!parsed.access_token) return;
+    void fetch(`${SUPABASE_URL}/rest/v1/rpc/khed3a_leave_room`, {
+      method: "POST",
+      keepalive: true,
+      headers: {
+        apikey: SUPABASE_ANON_KEY,
+        Authorization: `Bearer ${parsed.access_token}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({ p_room_id: roomId }),
+    }).catch(() => undefined);
+  } catch {
+    // أفضل جهد فقط؛ ترقية المضيف عند انقطاع النبضة هي شبكة الأمان.
+  }
+}
 
 function isMemberOnline(member: RoomMember, nowMs: number): boolean {
   if (member.connection_status !== "online") return false;
@@ -454,6 +483,17 @@ export function useGameRoom({
       clearHostTimers();
     };
   }, [refetch, clearHostTimers]);
+
+  // مغادرة فورية عند إغلاق التبويب أو التنقّل بعيداً (keepalive)،
+  // حتى تُرقّى الغرفة مضيفاً جديداً دون انتظار مهلة النبضة.
+  useEffect(() => {
+    if (!isSupabaseConfigured) return;
+    const onPageHide = () => {
+      if (!leftRef.current) sendLeaveBeacon(roomId);
+    };
+    window.addEventListener("pagehide", onPageHide);
+    return () => window.removeEventListener("pagehide", onPageHide);
+  }, [roomId]);
 
   // اشتراك Broadcast الخاص (يُعاد عند تغيّر الـ epoch)
   useEffect(() => {

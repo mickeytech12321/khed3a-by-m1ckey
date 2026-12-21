@@ -389,6 +389,7 @@ function ActiveRoom({
             eliminatedOptionIndices={eliminatedOptionIndices}
             onSubmitAnswer={submitAnswer}
             onUseLifeline={useLifeline}
+            onLeave={() => void handleLeave()}
           />
         )}
 
