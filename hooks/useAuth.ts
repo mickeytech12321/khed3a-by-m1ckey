@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { Session, User } from "@supabase/supabase-js";
+import { translate, type Lang } from "@/lib/i18n";
 import { getSupabaseClient } from "@/lib/supabase";
 
 export interface Profile {
@@ -23,7 +24,8 @@ export interface UseAuthResult {
 /** أفضل اسم عرض متاح للمستخدم: البروفايل، ثم بيانات جوجل، ثم الإيميل. */
 export function displayNameFor(
   user: User | null,
-  profile: Profile | null
+  profile: Profile | null,
+  lang: Lang = "ar"
 ): string {
   const fromProfile = profile?.display_name?.trim();
   if (fromProfile) return fromProfile.slice(0, 20);
@@ -39,7 +41,7 @@ export function displayNameFor(
   const emailPrefix = user?.email?.split("@")[0]?.trim();
   if (emailPrefix) return emailPrefix.slice(0, 20);
 
-  return "لاعب";
+  return translate(lang, "common.playerFallback");
 }
 
 export function useAuth(): UseAuthResult {

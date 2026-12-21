@@ -9,20 +9,25 @@ import {
   LogOut,
   Play,
   SlidersHorizontal,
+  Timer,
   Users,
   Wifi,
   WifiOff,
 } from "lucide-react";
-import { CATEGORY_LIST, CATEGORY_MAP } from "@/data/riddles";
+import { CATEGORY_LIST, CATEGORY_MAP, categoryText } from "@/data/riddles";
 import {
+  QUESTION_TIME_OPTIONS,
   ROUND_OPTIONS,
   formatRoomShareUrl,
   getFilteredRiddles,
+  normalizeQuestionSeconds,
   type CategoryFilter,
   type PresencePlayer,
   type RoomSettings,
 } from "@/lib/game";
 import type { ConnectionStatus } from "@/hooks/useGameRoom";
+import { useLang } from "@/lib/i18n";
+import { LangToggle } from "@/components/ui/LangToggle";
 import { Logo } from "@/components/ui/Logo";
 
 interface LobbyScreenProps {
@@ -50,11 +55,13 @@ export function LobbyScreen({
   onStartGame,
   onLeave,
 }: LobbyScreenProps) {
+  const { lang, t } = useLang();
   const [copiedCode, setCopiedCode] = useState(false);
   const [copiedLink, setCopiedLink] = useState(false);
 
   const availableCount = getFilteredRiddles(settings.category).length;
   const effectiveRounds = Math.min(settings.totalRounds, availableCount);
+  const questionSeconds = normalizeQuestionSeconds(settings.questionSeconds);
 
   const copyText = async (text: string, type: "code" | "link") => {
     try {
@@ -73,13 +80,13 @@ export function LobbyScreen({
 
   const categoryLabel =
     settings.category === "all"
-      ? "الكل (تحدي متنوع)"
-      : CATEGORY_MAP[settings.category].label;
+      ? t("lobby.categoryAllSummary")
+      : categoryText(CATEGORY_MAP[settings.category], lang).label;
 
   return (
     <div className="animate-fade-up flex flex-1 flex-col gap-5">
       {/* الشريط العلوي */}
-      <header className="flex items-center justify-between gap-3">
+      <header className="flex flex-wrap items-center justify-between gap-2">
         <Logo size="sm" />
         <div className="flex items-center gap-2">
           <span
@@ -98,20 +105,21 @@ export function LobbyScreen({
             )}
             <span>
               {connectionStatus === "connected"
-                ? "متصل"
+                ? t("lobby.connected")
                 : connectionStatus === "connecting"
-                  ? "جاري الاتصال..."
-                  : "غير متصل"}
+                  ? t("lobby.connecting")
+                  : t("lobby.disconnected")}
             </span>
           </span>
+          <LangToggle />
           <button
             type="button"
             onClick={onLeave}
             className="inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-white/10 bg-white/5 px-3 py-1 text-xs font-semibold text-slate-300 transition hover:border-rose-400/30 hover:bg-rose-500/10 hover:text-rose-200"
-            title="مغادرة الغرفة"
+            title={t("lobby.leaveRoom")}
           >
             <LogOut className="h-3.5 w-3.5" />
-            <span className="hidden sm:inline">خروج</span>
+            <span className="hidden sm:inline">{t("lobby.exit")}</span>
           </button>
         </div>
       </header>
@@ -119,7 +127,7 @@ export function LobbyScreen({
       {/* بطاقة كود الغرفة */}
       <section className="rounded-3xl border border-violet-500/25 bg-gradient-to-br from-[#161b34] to-[#111528] p-5 text-center shadow-xl shadow-black/30 sm:p-6">
         <p className="text-xs font-bold tracking-wide text-violet-300">
-          شارك كود الغرفة مع أصحابك
+          {t("lobby.shareCode")}
         </p>
         <div
           dir="ltr"
@@ -131,17 +139,17 @@ export function LobbyScreen({
           <button
             type="button"
             onClick={() => void copyText(roomCode, "code")}
-            className="inline-flex cursor-pointer items-center gap-2 rounded-xl border border-white/15 bg-white/10 px-4 py-2 text-sm font-bold text-white transition hover:bg-white/15 active:scale-95"
+            className="inline-flex min-h-[44px] cursor-pointer items-center gap-2 rounded-xl border border-white/15 bg-white/10 px-4 py-2 text-sm font-bold text-white transition hover:bg-white/15 active:scale-95"
           >
             {copiedCode ? (
               <>
                 <Check className="h-4 w-4 text-emerald-400" />
-                <span className="text-emerald-300">تم نسخ الكود</span>
+                <span className="text-emerald-300">{t("lobby.copiedCode")}</span>
               </>
             ) : (
               <>
                 <Copy className="h-4 w-4" />
-                <span>نسخ الكود</span>
+                <span>{t("lobby.copyCode")}</span>
               </>
             )}
           </button>
@@ -149,17 +157,17 @@ export function LobbyScreen({
           <button
             type="button"
             onClick={() => void copyText(formatRoomShareUrl(roomCode), "link")}
-            className="inline-flex cursor-pointer items-center gap-2 rounded-xl border border-violet-400/25 bg-violet-500/10 px-4 py-2 text-sm font-bold text-violet-200 transition hover:bg-violet-500/20 active:scale-95"
+            className="inline-flex min-h-[44px] cursor-pointer items-center gap-2 rounded-xl border border-violet-400/25 bg-violet-500/10 px-4 py-2 text-sm font-bold text-violet-200 transition hover:bg-violet-500/20 active:scale-95"
           >
             {copiedLink ? (
               <>
                 <Check className="h-4 w-4 text-emerald-400" />
-                <span className="text-emerald-300">تم نسخ الرابط</span>
+                <span className="text-emerald-300">{t("lobby.copiedLink")}</span>
               </>
             ) : (
               <>
                 <Link2 className="h-4 w-4" />
-                <span>نسخ رابط الدعوة</span>
+                <span>{t("lobby.copyLink")}</span>
               </>
             )}
           </button>
@@ -171,16 +179,18 @@ export function LobbyScreen({
         <div className="mb-4 flex items-center justify-between">
           <h2 className="flex items-center gap-2 text-base font-extrabold text-white">
             <Users className="h-4 w-4 text-violet-400" />
-            <span>اللاعبون في الغرفة</span>
+            <span>{t("lobby.playersTitle")}</span>
           </h2>
           <span className="rounded-full bg-violet-500/15 px-3 py-0.5 text-xs font-bold text-violet-200">
-            {players.length} {players.length === 1 ? "لاعب" : "لاعبين"}
+            {t(players.length === 1 ? "lobby.playersCountOne" : "lobby.playersCountMany", {
+              count: players.length,
+            })}
           </span>
         </div>
 
         {players.length === 0 ? (
           <p className="rounded-2xl border border-dashed border-white/10 py-6 text-center text-sm text-slate-400">
-            جاري تحميل قائمة اللاعبين...
+            {t("lobby.loadingPlayers")}
           </p>
         ) : (
           <ul className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
@@ -188,7 +198,9 @@ export function LobbyScreen({
               const isPlayerHost = player.id === effectiveHostId;
               const isMe = player.id === playerId;
               const isOnline = player.isOnline ?? true;
-              const initial = player.name.trim().charAt(0).toUpperCase() || "؟";
+              const initial =
+                player.name.trim().charAt(0).toUpperCase() ||
+                (lang === "en" ? "?" : "؟");
 
               return (
                 <li
@@ -215,19 +227,19 @@ export function LobbyScreen({
                       </span>
                       {isMe && (
                         <span className="shrink-0 rounded-md bg-violet-500/25 px-1.5 py-0.5 text-[10px] font-bold text-violet-200">
-                          أنت
+                          {t("common.you")}
                         </span>
                       )}
                     </div>
                     {isPlayerHost && (
                       <div className="mt-0.5 flex items-center gap-1 text-[11px] font-semibold text-amber-300">
                         <Crown className="h-3 w-3" />
-                        <span>مضيف الغرفة (Host)</span>
+                        <span>{t("common.hostLabel")}</span>
                       </div>
                     )}
                     {!isOnline && (
                       <div className="mt-0.5 text-[11px] font-semibold text-slate-500">
-                        غير متصل
+                        {t("lobby.disconnected")}
                       </div>
                     )}
                   </div>
@@ -237,7 +249,7 @@ export function LobbyScreen({
                         ? "bg-emerald-400 shadow-[0_0_8px_rgba(52,211,153,0.7)]"
                         : "bg-slate-600"
                     }`}
-                    aria-label={isOnline ? "متصل" : "غير متصل"}
+                    aria-label={isOnline ? t("lobby.connected") : t("lobby.disconnected")}
                   />
                 </li>
               );
@@ -250,7 +262,7 @@ export function LobbyScreen({
       <section className="rounded-3xl border border-white/10 bg-[#121629]/85 p-5 shadow-lg">
         <h2 className="mb-4 flex items-center gap-2 text-base font-extrabold text-white">
           <SlidersHorizontal className="h-4 w-4 text-amber-400" />
-          <span>إعدادات الجولة</span>
+          <span>{t("lobby.settingsTitle")}</span>
         </h2>
 
         {isHost ? (
@@ -258,10 +270,12 @@ export function LobbyScreen({
             {/* عدد الجولات */}
             <div className="space-y-2">
               <div className="flex items-center justify-between text-xs font-bold text-slate-300">
-                <span>عدد الجولات</span>
+                <span>{t("lobby.roundsLabel")}</span>
                 <span className="text-slate-400">
-                  المتوفر حالياً: {availableCount}{" "}
-                  {availableCount === 1 ? "لغز" : "ألغاز"}
+                  {t("lobby.availableNow", {
+                    count: availableCount,
+                    unit: t(availableCount === 1 ? "lobby.riddleOne" : "lobby.riddlesMany"),
+                  })}
                 </span>
               </div>
               <div className="grid grid-cols-3 gap-2">
@@ -272,36 +286,75 @@ export function LobbyScreen({
                       key={count}
                       type="button"
                       onClick={() => onUpdateSettings({ totalRounds: count })}
-                      className={`cursor-pointer rounded-xl border py-2.5 text-sm font-extrabold transition active:scale-95 ${
+                      className={`min-h-[44px] cursor-pointer rounded-xl border py-2.5 text-sm font-extrabold transition active:scale-95 ${
                         active
                           ? "border-violet-400 bg-violet-500/20 text-white shadow-inner shadow-violet-500/20"
                           : "border-white/10 bg-white/[0.03] text-slate-300 hover:bg-white/[0.07]"
                       }`}
                     >
-                      {count} جولات
+                      {t("lobby.roundsButton", { count })}
                     </button>
                   );
                 })}
               </div>
               {settings.totalRounds > availableCount && (
                 <p className="text-xs text-amber-300/90">
-                  يوجد حالياً {availableCount} {availableCount === 1 ? "سؤال" : "أسئلة"}{" "}
-                  في هذا التصنيف، لذا ستُلعَب {effectiveRounds}{" "}
-                  {effectiveRounds === 1 ? "جولة" : "جولات"} تلقائياً حتى إضافة المزيد.
+                  {t("lobby.roundsWarning", {
+                    available: availableCount,
+                    unit: t(availableCount === 1 ? "lobby.questionOne" : "lobby.questionsMany"),
+                    effective: effectiveRounds,
+                    roundsUnit: t(effectiveRounds === 1 ? "lobby.roundOne" : "lobby.roundsMany"),
+                  })}
                 </p>
               )}
+            </div>
+
+            {/* وقت السؤال */}
+            <div className="space-y-2">
+              <span className="flex items-center gap-1.5 text-xs font-bold text-slate-300">
+                <Timer className="h-3.5 w-3.5 text-violet-400" />
+                <span>{t("lobby.questionTime")}</span>
+              </span>
+              <div
+                className="grid grid-cols-4 gap-2"
+                role="radiogroup"
+                aria-label={t("lobby.questionTime")}
+              >
+                {QUESTION_TIME_OPTIONS.map((seconds) => {
+                  const active = questionSeconds === seconds;
+                  return (
+                    <button
+                      key={seconds}
+                      type="button"
+                      role="radio"
+                      aria-checked={active}
+                      onClick={() =>
+                        onUpdateSettings({ questionSeconds: seconds })
+                      }
+                      className={`min-h-[44px] cursor-pointer rounded-xl border py-2.5 text-sm font-extrabold transition active:scale-95 ${
+                        active
+                          ? "border-violet-400 bg-violet-500/20 text-white shadow-inner shadow-violet-500/20"
+                          : "border-white/10 bg-white/[0.03] text-slate-300 hover:bg-white/[0.07]"
+                      }`}
+                    >
+                      {seconds}
+                      {t("common.secondsShort")}
+                    </button>
+                  );
+                })}
+              </div>
             </div>
 
             {/* التصنيف */}
             <div className="space-y-2">
               <span className="block text-xs font-bold text-slate-300">
-                التصنيف
+                {t("lobby.categoryLabel")}
               </span>
               <div className="flex flex-wrap gap-2">
                 <CategoryChip
                   active={settings.category === "all"}
                   emoji="🎯"
-                  label="الكل"
+                  label={t("lobby.categoryAll")}
                   onClick={() => onUpdateSettings({ category: "all" })}
                 />
                 {CATEGORY_LIST.map((cat) => (
@@ -309,7 +362,7 @@ export function LobbyScreen({
                     key={cat.id}
                     active={settings.category === cat.id}
                     emoji={cat.emoji}
-                    label={cat.shortLabel}
+                    label={categoryText(cat, lang).shortLabel}
                     onClick={() =>
                       onUpdateSettings({ category: cat.id as CategoryFilter })
                     }
@@ -325,20 +378,28 @@ export function LobbyScreen({
               className="mt-2 flex w-full cursor-pointer items-center justify-center gap-2.5 rounded-2xl bg-gradient-to-l from-emerald-500 to-teal-500 px-5 py-4 text-base font-black text-slate-950 shadow-lg shadow-emerald-500/25 transition hover:brightness-110 active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-50"
             >
               <Play className="h-5 w-5 fill-current" />
-              <span>ابدأ اللعبة</span>
+              <span>{t("lobby.startGame")}</span>
             </button>
           </div>
         ) : (
           <div className="space-y-4">
-            <div className="grid grid-cols-2 gap-3 text-sm">
+            <div className="grid grid-cols-3 gap-3 text-sm">
               <div className="rounded-2xl border border-white/5 bg-white/[0.03] p-3">
-                <span className="block text-xs text-slate-400">عدد الجولات</span>
+                <span className="block text-xs text-slate-400">{t("lobby.roundsLabel")}</span>
                 <span className="mt-1 block font-extrabold text-white">
-                  {effectiveRounds} {effectiveRounds === 1 ? "جولة" : "جولات"}
+                  {effectiveRounds}{" "}
+                  {t(effectiveRounds === 1 ? "lobby.roundOne" : "lobby.roundsMany")}
                 </span>
               </div>
               <div className="rounded-2xl border border-white/5 bg-white/[0.03] p-3">
-                <span className="block text-xs text-slate-400">التصنيف</span>
+                <span className="block text-xs text-slate-400">{t("lobby.summaryQuestionTime")}</span>
+                <span className="mt-1 block font-extrabold text-white">
+                  {questionSeconds}
+                  {t("common.secondsShort")}
+                </span>
+              </div>
+              <div className="rounded-2xl border border-white/5 bg-white/[0.03] p-3">
+                <span className="block text-xs text-slate-400">{t("lobby.categoryLabel")}</span>
                 <span className="mt-1 block font-extrabold text-white">
                   {categoryLabel}
                 </span>
@@ -347,7 +408,7 @@ export function LobbyScreen({
 
             <div className="flex items-center justify-center gap-2.5 rounded-2xl border border-violet-500/20 bg-violet-500/5 px-4 py-3.5 text-sm font-semibold text-violet-200">
               <span className="h-2 w-2 animate-pulse rounded-full bg-violet-400" />
-              <span>في انتظار المضيف (Host) لبدء اللعبة...</span>
+              <span>{t("lobby.waitingHost")}</span>
             </div>
           </div>
         )}
@@ -371,7 +432,7 @@ function CategoryChip({
     <button
       type="button"
       onClick={onClick}
-      className={`inline-flex cursor-pointer items-center gap-1.5 rounded-full border px-3.5 py-2 text-xs font-bold transition active:scale-95 ${
+      className={`inline-flex min-h-[40px] cursor-pointer items-center gap-1.5 rounded-full border px-3.5 py-2 text-xs font-bold transition active:scale-95 ${
         active
           ? "border-amber-400/70 bg-amber-400/15 text-amber-200"
           : "border-white/10 bg-white/[0.03] text-slate-300 hover:bg-white/[0.07]"

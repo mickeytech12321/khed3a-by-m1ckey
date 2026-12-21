@@ -1,5 +1,6 @@
 import type { Riddle } from "@/data/riddles";
 import {
+  QUESTION_DURATION_MS,
   calculatePoints,
   getFilteredRiddles,
   pickTwoWrongOptionIndices,
@@ -15,8 +16,13 @@ import {
 
 export interface PreparedQuestion {
   riddle: Riddle;
-  /** الاختيارات بعد خلط ترتيبها لهذا اللاعب/الجولة */
+  /** الاختيارات بعد خلط ترتيبها لهذا اللاعب/الجولة (بالعربية — للمنطق فقط) */
   options: string[];
+  /**
+   * ترتيب الخلط: optionOrder[i] هو فهرس الاختيار الأصلي المعروض في الموضع i.
+   * تُستخدم لعرض الاختيارات بلغة الواجهة الحالية دون كسر ترتيب الخلط.
+   */
+  optionOrder: number[];
   /** موضع الإجابة الصحيحة داخل الاختيارات المخلوطة */
   correctIndex: number;
 }
@@ -46,6 +52,7 @@ export function shuffleOptions(riddle: Riddle): PreparedQuestion {
   return {
     riddle,
     options: order.map((i) => riddle.options[i]),
+    optionOrder: order,
     correctIndex: order.indexOf(riddle.correctIndex),
   };
 }
@@ -53,14 +60,15 @@ export function shuffleOptions(riddle: Riddle): PreparedQuestion {
 export function scoreAnswer(
   question: PreparedQuestion,
   optionIndex: number | null,
-  elapsedMs: number
+  elapsedMs: number,
+  durationMs: number = QUESTION_DURATION_MS
 ): OfflineAnswer {
   const isCorrect = optionIndex !== null && optionIndex === question.correctIndex;
   return {
     optionIndex,
     isCorrect,
     elapsedMs,
-    pointsEarned: calculatePoints(isCorrect, elapsedMs),
+    pointsEarned: calculatePoints(isCorrect, elapsedMs, durationMs),
   };
 }
 

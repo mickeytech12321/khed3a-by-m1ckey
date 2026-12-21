@@ -4,6 +4,7 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import {
   ArrowLeft,
+  ArrowRight,
   Loader2,
   LogIn,
   Plus,
@@ -15,7 +16,8 @@ import {
 import { Logo } from "@/components/ui/Logo";
 import { Toast } from "@/components/ui/Toast";
 import { displayNameFor, useAuth } from "@/hooks/useAuth";
-import { ROOM_CODE_LENGTH, normalizeRoomCode } from "@/lib/game";
+import { DEFAULT_QUESTION_SECONDS, ROOM_CODE_LENGTH, normalizeRoomCode } from "@/lib/game";
+import { useLang } from "@/lib/i18n";
 import {
   getStoredNickname,
   saveNickname,
@@ -31,6 +33,8 @@ interface HomeScreenProps {
 export function HomeScreen({ initialRoomCode = "" }: HomeScreenProps) {
   const router = useRouter();
   const { user, profile, loading: authLoading } = useAuth();
+  const { lang, t } = useLang();
+  const ForwardIcon = lang === "ar" ? ArrowLeft : ArrowRight;
 
   const [nickname, setNickname] = useState("");
   const [roomCode, setRoomCode] = useState(() =>
@@ -51,9 +55,9 @@ export function HomeScreen({ initialRoomCode = "" }: HomeScreenProps) {
       return;
     }
     if (user) {
-      setNickname(displayNameFor(user, profile));
+      setNickname(displayNameFor(user, profile, lang));
     }
-  }, [user, profile]);
+  }, [user, profile, lang]);
 
   useEffect(() => {
     if (initialRoomCode) {
@@ -72,11 +76,11 @@ export function HomeScreen({ initialRoomCode = "" }: HomeScreenProps) {
   const validateNickname = (): string | null => {
     const trimmed = nickname.trim();
     if (trimmed.length < 2) {
-      setError("اكتب اسماً من حرفين على الأقل قبل المتابعة.");
+      setError(t("home.nameTooShort"));
       return null;
     }
     if (trimmed.length > 20) {
-      setError("الاسم طويل جداً — الحد الأقصى 20 حرفاً.");
+      setError(t("home.nameTooLong"));
       return null;
     }
     return trimmed;
@@ -92,12 +96,13 @@ export function HomeScreen({ initialRoomCode = "" }: HomeScreenProps) {
       const result = await createRoom(validName, {
         totalRounds: 5,
         category: "all",
+        questionSeconds: DEFAULT_QUESTION_SECONDS,
       });
       saveNickname(validName);
       saveRoomDisplayName(result.code, validName);
       router.push(`/room/${result.code}`);
     } catch (err) {
-      setError(mapRoomError(err));
+      setError(mapRoomError(err, lang));
       setBusyAction(null);
     }
   };
@@ -111,7 +116,7 @@ export function HomeScreen({ initialRoomCode = "" }: HomeScreenProps) {
 
     const normalized = normalizeRoomCode(roomCode);
     if (normalized.length !== ROOM_CODE_LENGTH) {
-      setError(`كود الغرفة يجب أن يتكون من ${ROOM_CODE_LENGTH} حروف أو أرقام.`);
+      setError(t("home.codeLength", { length: ROOM_CODE_LENGTH }));
       return;
     }
 
@@ -122,16 +127,13 @@ export function HomeScreen({ initialRoomCode = "" }: HomeScreenProps) {
       saveRoomDisplayName(result.code, validName);
       router.push(`/room/${result.code}`);
     } catch (err) {
-      setError(mapRoomError(err));
+      setError(mapRoomError(err, lang));
       setBusyAction(null);
     }
   };
 
   const devNote = !isSupabaseConfigured && (
-    <Toast
-      variant="info"
-      message="ملاحظة للمطور: أضف متغيرات NEXT_PUBLIC_SUPABASE_URL وNEXT_PUBLIC_SUPABASE_ANON_KEY داخل ملف .env.local لتفعيل اللعب الجماعي المباشر."
-    />
+    <Toast variant="info" message={t("home.devNote")} />
   );
 
   return (
@@ -139,16 +141,17 @@ export function HomeScreen({ initialRoomCode = "" }: HomeScreenProps) {
       <header className="animate-fade-up flex flex-col items-center gap-3">
         <div className="inline-flex items-center gap-1.5 rounded-full border border-violet-500/30 bg-violet-500/10 px-3 py-1 text-xs font-semibold text-violet-200">
           <Zap className="h-3.5 w-3.5 text-amber-400" />
-          <span>نسخة جماعية فورية</span>
+          <span>{t("home.badge")}</span>
         </div>
-        <Logo size="lg" subtitle />
+        <Logo size="lg" subtitle={lang === "ar"} />
+        {lang === "en" && <p className="mt-1 max-w-sm text-center text-sm text-slate-400 sm:text-base">{t("common.tagline")}</p>}
       </header>
 
       {authLoading ? (
         <section className="animate-pop-in flex w-full max-w-md flex-col items-center gap-3 rounded-3xl border border-white/10 bg-[#121629]/85 p-8 shadow-2xl shadow-black/40 backdrop-blur-xl">
           <Loader2 className="h-8 w-8 animate-spin text-violet-400" />
           <p className="text-sm font-bold text-slate-300">
-            جاري التحقق من حسابك...
+            {t("common.checkingAccount")}
           </p>
         </section>
       ) : !user ? (
@@ -157,12 +160,10 @@ export function HomeScreen({ initialRoomCode = "" }: HomeScreenProps) {
             {devNote}
             <div className="space-y-2">
               <h2 className="text-xl font-black text-white">
-                اللعب الأونلاين محتاج حساب
+                {t("home.gateTitle")}
               </h2>
               <p className="text-sm leading-relaxed text-slate-300">
-                سجّل دخولك بحسابك الموحّد لألعاب ميكي عشان تعمل غرفة أو تنضم
-                لغرفة أصحابك — نفس الحساب بيشتغل في خدعة وGuess the Number
-                وباقي الألعاب. اللعب الفردي ونفس الجهاز بيشتغلوا من غير حساب.
+                {t("home.gateText")}
               </p>
             </div>
 
@@ -172,7 +173,7 @@ export function HomeScreen({ initialRoomCode = "" }: HomeScreenProps) {
               className="flex w-full cursor-pointer items-center justify-center gap-2.5 rounded-2xl bg-gradient-to-l from-violet-600 via-fuchsia-600 to-violet-600 bg-[length:200%_100%] px-5 py-4 text-base font-extrabold text-white shadow-lg shadow-violet-600/25 transition duration-200 hover:bg-right hover:shadow-violet-600/40 active:scale-[0.99]"
             >
               <LogIn className="h-5 w-5" />
-              <span>تسجيل الدخول</span>
+              <span>{t("home.signIn")}</span>
             </button>
 
             <button
@@ -181,7 +182,7 @@ export function HomeScreen({ initialRoomCode = "" }: HomeScreenProps) {
               className="flex w-full cursor-pointer items-center justify-center gap-2 rounded-2xl border border-white/15 bg-white/5 px-5 py-3.5 text-base font-bold text-white transition hover:bg-white/10 active:scale-[0.99]"
             >
               <UserPlus className="h-5 w-5 text-violet-300" />
-              <span>إنشاء حساب جديد</span>
+              <span>{t("home.signUp")}</span>
             </button>
           </div>
         </section>
@@ -197,7 +198,7 @@ export function HomeScreen({ initialRoomCode = "" }: HomeScreenProps) {
                 className="flex items-center gap-2 text-sm font-bold text-slate-200"
               >
                 <User className="h-4 w-4 text-violet-400" />
-                <span>اسمك في اللعبة</span>
+                <span>{t("home.nicknameLabel")}</span>
               </label>
               <input
                 id="nickname"
@@ -209,7 +210,7 @@ export function HomeScreen({ initialRoomCode = "" }: HomeScreenProps) {
                   setNickname(e.target.value);
                   if (error) setError(null);
                 }}
-                placeholder="مثال: أحمد، سارة، المخ المخادع..."
+                placeholder={t("home.nicknamePlaceholder")}
                 autoComplete="nickname"
                 className="w-full rounded-2xl border border-white/10 bg-[#0c1020] px-4 py-3.5 text-base font-semibold text-white placeholder:text-slate-500 transition focus:border-violet-500 focus:outline-none focus:ring-2 focus:ring-violet-500/30"
               />
@@ -231,15 +232,15 @@ export function HomeScreen({ initialRoomCode = "" }: HomeScreenProps) {
               )}
               <span>
                 {busyAction === "create"
-                  ? "جاري إنشاء الغرفة..."
-                  : "إنشاء غرفة جديدة"}
+                  ? t("home.creatingRoom")
+                  : t("home.createRoom")}
               </span>
             </button>
 
             {/* فاصل */}
             <div className="flex items-center gap-3 text-xs font-semibold text-slate-500">
               <span className="h-px flex-1 bg-white/10" />
-              <span>أو انضم لغرفة موجودة</span>
+              <span>{t("home.orJoin")}</span>
               <span className="h-px flex-1 bg-white/10" />
             </div>
 
@@ -259,7 +260,7 @@ export function HomeScreen({ initialRoomCode = "" }: HomeScreenProps) {
                 }}
                 placeholder="A7K2M9"
                 dir="ltr"
-                aria-label="كود الغرفة"
+                aria-label={t("home.roomCodeAria")}
                 className="w-full min-w-0 flex-1 rounded-2xl border border-white/10 bg-[#0c1020] px-4 py-3.5 text-center font-mono text-lg font-extrabold tracking-[0.28em] text-amber-300 uppercase placeholder:tracking-[0.22em] placeholder:text-slate-600 transition focus:border-amber-400/70 focus:outline-none focus:ring-2 focus:ring-amber-400/20"
               />
               <button
@@ -271,8 +272,8 @@ export function HomeScreen({ initialRoomCode = "" }: HomeScreenProps) {
                   <Loader2 className="h-4 w-4 animate-spin" />
                 ) : (
                   <>
-                    <span>انضمام</span>
-                    <ArrowLeft className="h-4 w-4" />
+                    <span>{t("home.join")}</span>
+                    <ForwardIcon className="h-4 w-4" />
                   </>
                 )}
               </button>
@@ -285,40 +286,40 @@ export function HomeScreen({ initialRoomCode = "" }: HomeScreenProps) {
       <footer className="animate-fade-up grid w-full max-w-md grid-cols-3 gap-2.5 text-center text-xs text-slate-400">
         <div className="rounded-2xl border border-white/5 bg-white/[0.03] px-2 py-3">
           <div className="mb-1 text-base">⏱️</div>
-          <div className="font-semibold text-slate-200">15 ثانية</div>
-          <div>لكل سؤال</div>
+          <div className="font-semibold text-slate-200">{t("home.featureTime")}</div>
+          <div>{t("home.featureTimeSub")}</div>
         </div>
         <div className="rounded-2xl border border-white/5 bg-white/[0.03] px-2 py-3">
           <div className="mb-1 flex justify-center text-amber-400">
             <Sparkles className="h-4 w-4" />
           </div>
-          <div className="font-semibold text-slate-200">كارت الخدعة</div>
-          <div>احذف إجابتين</div>
+          <div className="font-semibold text-slate-200">{t("home.featureLifeline")}</div>
+          <div>{t("home.featureLifelineSub")}</div>
         </div>
         <div className="rounded-2xl border border-white/5 bg-white/[0.03] px-2 py-3">
           <div className="mb-1 text-base">⚡</div>
-          <div className="font-semibold text-slate-200">السرعة تفوز</div>
-          <div>نقاط مضاعفة</div>
+          <div className="font-semibold text-slate-200">{t("home.featureSpeed")}</div>
+          <div>{t("home.featureSpeedSub")}</div>
         </div>
       </footer>
 
       {/* اللعب الأوفلاين */}
       <div className="animate-fade-up flex w-full max-w-md flex-col items-center gap-2.5 text-center">
         <p className="text-xs font-bold text-slate-400">
-          مفيش نت؟ أو عايز تلعب من غير غرف؟
+          {t("home.noNet")}
         </p>
         <div className="flex flex-wrap justify-center gap-2">
           <a
             href="/solo"
-            className="rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-4 py-2.5 text-xs font-extrabold text-emerald-200 transition hover:bg-emerald-500/20"
+            className="inline-flex min-h-[44px] items-center justify-center rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-4 py-2.5 text-xs font-extrabold text-emerald-200 transition hover:bg-emerald-500/20"
           >
-            اللعب الفردي أوفلاين
+            {t("home.soloOffline")}
           </a>
           <a
             href="/local"
-            className="rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-4 py-2.5 text-xs font-extrabold text-emerald-200 transition hover:bg-emerald-500/20"
+            className="inline-flex min-h-[44px] items-center justify-center rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-4 py-2.5 text-xs font-extrabold text-emerald-200 transition hover:bg-emerald-500/20"
           >
-            نفس الجهاز مع أصحابك
+            {t("home.localOffline")}
           </a>
         </div>
       </div>

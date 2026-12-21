@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import {
   ArrowLeft,
+  ArrowRight,
   CheckCircle2,
   Crown,
   Home,
@@ -17,7 +18,8 @@ import {
   WifiOff,
   XCircle,
 } from "lucide-react";
-import { QUESTION_DURATION_MS, type CategoryFilter } from "@/lib/game";
+import { DEFAULT_QUESTION_SECONDS, type CategoryFilter } from "@/lib/game";
+import { useLang } from "@/lib/i18n";
 import {
   MAX_LOCAL_PLAYERS,
   MIN_LOCAL_PLAYERS,
@@ -46,9 +48,15 @@ interface LocalPlayer {
 }
 
 export function LocalGame() {
+  const { lang, t } = useLang();
+  const ForwardIcon = lang === "ar" ? ArrowLeft : ArrowRight;
   const [phase, setPhase] = useState<LocalPhase>("setup");
   const [rounds, setRounds] = useState(5);
   const [category, setCategory] = useState<CategoryFilter>("all");
+  const [questionSeconds, setQuestionSeconds] = useState(
+    DEFAULT_QUESTION_SECONDS
+  );
+  const questionDurationMs = questionSeconds * 1000;
   const [names, setNames] = useState<string[]>(["", ""]);
 
   const [players, setPlayers] = useState<LocalPlayer[]>([]);
@@ -66,7 +74,9 @@ export function LocalGame() {
   }, []);
 
   const startGame = useCallback(() => {
-    const finalNames = names.map((n, i) => n.trim() || `لاعب ${i + 1}`);
+    const finalNames = names.map(
+      (n, i) => n.trim() || t("local.playerPlaceholder", { n: i + 1 })
+    );
     saveLocalPlayerNames(finalNames);
     setPlayers(
       finalNames.map((name) => ({
@@ -82,7 +92,7 @@ export function LocalGame() {
     setRoundAnswers({});
     setEliminated([]);
     setPhase("handoff");
-  }, [names, category, rounds]);
+  }, [names, category, rounds, t]);
 
   const beginTurn = useCallback(() => {
     const base = baseQuestions[currentRound];
@@ -98,7 +108,12 @@ export function LocalGame() {
     (optionIndex: number | null) => {
       if (!playerView || phase !== "playing") return;
       const elapsed = Date.now() - questionStartedAtRef.current;
-      const result = scoreAnswer(playerView, optionIndex, elapsed);
+      const result = scoreAnswer(
+        playerView,
+        optionIndex,
+        elapsed,
+        questionDurationMs
+      );
 
       setRoundAnswers((prev) => ({ ...prev, [currentPlayer]: result }));
       setPlayers((prev) =>
@@ -122,7 +137,15 @@ export function LocalGame() {
         setPhase("reveal");
       }
     },
-    [playerView, phase, currentPlayer, players.length, baseQuestions, currentRound]
+    [
+      playerView,
+      phase,
+      currentPlayer,
+      players.length,
+      baseQuestions,
+      currentRound,
+      questionDurationMs,
+    ]
   );
 
   const advanceRound = useCallback(() => {
@@ -137,7 +160,7 @@ export function LocalGame() {
   }, [currentRound, baseQuestions.length]);
 
   const playingRemaining = usePhaseTimer(
-    QUESTION_DURATION_MS,
+    questionDurationMs,
     phase === "playing",
     () => finishTurn(null),
     `${currentRound}-${currentPlayer}`
@@ -178,12 +201,13 @@ export function LocalGame() {
         <header className="animate-fade-up flex flex-col items-center gap-2 text-center">
           <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-3 py-1 text-xs font-semibold text-emerald-200">
             <WifiOff className="h-3.5 w-3.5" />
-            <span>يشتغل من غير نت خالص</span>
+            <span>{t("common.worksOffline")}</span>
           </span>
-          <h1 className="text-3xl font-black text-white sm:text-4xl">نفس الجهاز</h1>
+          <h1 className="text-3xl font-black text-white sm:text-4xl">
+            {t("local.title")}
+          </h1>
           <p className="max-w-md text-sm leading-relaxed text-slate-400 sm:text-base">
-            العبوا كلكم على موبايل واحد: كل لاعب يجاوب على نفس السؤال في دوره،
-            وبعدين نكشف مين وقع في الخدعة.
+            {t("local.subtitle")}
           </p>
         </header>
 
@@ -193,13 +217,15 @@ export function LocalGame() {
             onRoundsChange={setRounds}
             category={category}
             onCategoryChange={setCategory}
+            questionSeconds={questionSeconds}
+            onQuestionSecondsChange={setQuestionSeconds}
             onStart={startGame}
-            startLabel="ابدأ المباراة"
+            startLabel={t("local.start")}
           >
             <div className="space-y-2.5">
               <span className="flex items-center gap-2 text-sm font-bold text-slate-200">
                 <User className="h-4 w-4 text-violet-400" />
-                <span>اللاعبون ({names.length})</span>
+                <span>{t("local.playersCount", { count: names.length })}</span>
               </span>
               <div className="space-y-2">
                 {names.map((name, i) => (
@@ -212,13 +238,13 @@ export function LocalGame() {
                       maxLength={20}
                       value={name}
                       onChange={(e) => updateName(i, e.target.value)}
-                      placeholder={`لاعب ${i + 1}`}
+                      placeholder={t("local.playerPlaceholder", { n: i + 1 })}
                       className="w-full rounded-2xl border border-white/10 bg-[#0d1122] px-4 py-3 text-sm font-bold text-white placeholder:text-slate-500 focus:border-violet-400/60 focus:outline-none"
                     />
                     {names.length > MIN_LOCAL_PLAYERS && (
                       <button
                         type="button"
-                        aria-label={`حذف اللاعب ${i + 1}`}
+                        aria-label={t("local.deletePlayer", { n: i + 1 })}
                         onClick={() =>
                           setNames((prev) => prev.filter((_, j) => j !== i))
                         }
@@ -237,7 +263,7 @@ export function LocalGame() {
                   className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-dashed border-white/20 px-3 py-2 text-xs font-extrabold text-slate-300 transition hover:border-violet-400/60 hover:text-white"
                 >
                   <Plus className="h-4 w-4" />
-                  <span>ضيف لاعب</span>
+                  <span>{t("local.addPlayer")}</span>
                 </button>
               )}
             </div>
@@ -249,7 +275,7 @@ export function LocalGame() {
           className="inline-flex items-center gap-1.5 text-sm font-bold text-slate-400 transition hover:text-white"
         >
           <Home className="h-4 w-4" />
-          <span>الرجوع للصفحة الرئيسية</span>
+          <span>{t("common.backHome")}</span>
         </Link>
       </div>
     );
@@ -260,20 +286,20 @@ export function LocalGame() {
     return (
       <div className="animate-fade-up flex flex-1 flex-col items-center justify-center gap-6 py-4 text-center">
         <span className="rounded-xl border border-white/10 bg-[#121629] px-3 py-1.5 text-xs font-extrabold text-white sm:text-sm">
-          جولة <span className="text-violet-300">{currentRound + 1}</span> من{" "}
-          {baseQuestions.length}
+          {t("common.roundOf", {
+            current: currentRound + 1,
+            total: baseQuestions.length,
+          })}
         </span>
         <div className="animate-pop-in flex h-20 w-20 items-center justify-center rounded-3xl bg-gradient-to-br from-violet-500 via-fuchsia-500 to-amber-400 shadow-lg shadow-violet-500/25 ring-1 ring-white/20">
           <Smartphone className="h-10 w-10 text-white" strokeWidth={2.2} />
         </div>
         <div className="space-y-2">
           <h1 className="text-2xl font-black text-white sm:text-3xl">
-            سلّم الموبايل لـ{player?.name}
+            {t("local.passPhone", { name: player?.name ?? "" })}
           </h1>
           <p className="text-sm font-semibold text-slate-400">
-            {currentPlayer === 0
-              ? "أنت أول واحد يجاوب على السؤال ده. محدش يبص!"
-              : "دورك تجاوب على نفس السؤال. الاختيارات متلخبطة من جديد!"}
+            {currentPlayer === 0 ? t("local.firstTurn") : t("local.nextTurn")}
           </p>
         </div>
         <button
@@ -281,7 +307,7 @@ export function LocalGame() {
           onClick={beginTurn}
           className="w-full max-w-sm cursor-pointer rounded-2xl bg-gradient-to-l from-violet-600 via-fuchsia-600 to-violet-600 px-6 py-4 text-base font-black text-white shadow-xl shadow-violet-600/25 transition hover:brightness-110 active:scale-[0.98]"
         >
-          أنا {player?.name}، يلا بينا
+          {t("local.imReady", { name: player?.name ?? "" })}
         </button>
       </div>
     );
@@ -295,19 +321,23 @@ export function LocalGame() {
           <div className="mx-auto mb-3 flex h-16 w-16 items-center justify-center rounded-2xl bg-gradient-to-br from-amber-300 to-amber-500 text-slate-950 shadow-lg shadow-amber-500/30">
             <Trophy className="h-9 w-9" strokeWidth={2.2} />
           </div>
-          <p className="text-xs font-bold tracking-wide text-amber-300">النتائج النهائية</p>
+          <p className="text-xs font-bold tracking-wide text-amber-300">
+            {t("leaderboard.finalResults")}
+          </p>
           {winner && (
             <>
               <h1 className="mt-1 text-2xl font-black text-white sm:text-3xl">{winner.name}</h1>
               <p className="mt-1 text-sm font-bold text-amber-200/90">
-                البطل برصيد {winner.score} نقطة!
+                {t("leaderboard.champion", { score: winner.score })}
               </p>
             </>
           )}
         </section>
 
         <section className="rounded-3xl border border-white/10 bg-[#121629]/90 p-5 shadow-lg">
-          <h2 className="mb-4 text-base font-extrabold text-white">ترتيب اللاعبين</h2>
+          <h2 className="mb-4 text-base font-extrabold text-white">
+            {t("leaderboard.ranking")}
+          </h2>
           <ul className="space-y-2.5">
             {leaderboard.map((entry, rank) => (
               <li
@@ -334,7 +364,7 @@ export function LocalGame() {
                   )}
                   <span>{entry.name}</span>
                   <span className="text-xs font-bold text-slate-400">
-                    ({entry.correctCount} صح)
+                    {t("local.correctCount", { count: entry.correctCount })}
                   </span>
                 </span>
                 <span className="font-black text-amber-300">{entry.score}</span>
@@ -350,21 +380,21 @@ export function LocalGame() {
             className="flex w-full cursor-pointer items-center justify-center gap-2 rounded-2xl bg-gradient-to-l from-violet-600 via-fuchsia-600 to-violet-600 px-6 py-4 text-base font-black text-white shadow-xl shadow-violet-600/25 transition hover:brightness-110 active:scale-[0.98]"
           >
             <RotateCcw className="h-5 w-5" />
-            <span>العبوا تاني</span>
+            <span>{t("local.playAgain")}</span>
           </button>
           <button
             type="button"
             onClick={() => setPhase("setup")}
             className="w-full cursor-pointer rounded-2xl border border-white/10 bg-white/5 py-3 text-sm font-bold text-white transition hover:bg-white/10"
           >
-            غيّر اللاعبين أو الإعدادات
+            {t("local.changePlayers")}
           </button>
           <Link
             href="/"
             className="inline-flex items-center justify-center gap-1.5 py-1 text-sm font-bold text-slate-400 transition hover:text-white"
           >
             <Home className="h-4 w-4" />
-            <span>الصفحة الرئيسية</span>
+            <span>{t("common.home")}</span>
           </Link>
         </div>
       </div>
@@ -388,6 +418,7 @@ export function LocalGame() {
         onUseLifeline={() => undefined}
         showPersonalResult={false}
         revealDurationMs={LOCAL_REVEAL_MS}
+        questionDurationMs={questionDurationMs}
         revealFooter={
           <div className="mt-4 space-y-3">
             <ul className="space-y-2">
@@ -408,9 +439,9 @@ export function LocalGame() {
                       <span className="text-xs font-bold text-slate-400">
                         {ans && ans.optionIndex !== null
                           ? ans.isCorrect
-                            ? "إجابة صح"
-                            : "وقع في الخدعة"
-                          : "الوقت خلص"}
+                            ? t("local.answerCorrect")
+                            : t("local.answerWrong")
+                          : t("local.answerTimeout")}
                       </span>
                     </span>
                     <span className="flex items-center gap-2 font-black">
@@ -428,8 +459,10 @@ export function LocalGame() {
               onClick={advanceRound}
               className="flex w-full cursor-pointer items-center justify-center gap-2 rounded-2xl bg-gradient-to-l from-violet-600 via-fuchsia-600 to-violet-600 px-5 py-3 text-sm font-black text-white shadow-lg shadow-violet-600/25 transition hover:brightness-110 active:scale-[0.98]"
             >
-              <span>{isLastRound ? "شوفوا النتيجة" : "الجولة اللي بعدها"}</span>
-              <ArrowLeft className="h-4 w-4" />
+              <span>
+                {isLastRound ? t("local.seeResults") : t("local.nextRound")}
+              </span>
+              <ForwardIcon className="h-4 w-4" />
             </button>
           </div>
         }
@@ -452,7 +485,10 @@ export function LocalGame() {
         eliminatedOptionIndices={eliminated}
         onSubmitAnswer={(i) => finishTurn(i)}
         onUseLifeline={useLifeline}
-        playingStatusLabel={`دور ${player?.name ?? ""} — الوقت بيجري!`}
+        questionDurationMs={questionDurationMs}
+        playingStatusLabel={t("local.turnLabel", {
+          name: player?.name ?? "",
+        })}
         headerExtra={
           <span className="inline-flex items-center gap-1.5 rounded-xl border border-fuchsia-500/30 bg-fuchsia-500/10 px-2.5 py-1.5 text-xs font-extrabold text-fuchsia-200">
             <User className="h-3.5 w-3.5" />

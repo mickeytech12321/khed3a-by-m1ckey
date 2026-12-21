@@ -2,6 +2,8 @@
 
 import { Crown, Home, Medal, RotateCcw, Trophy } from "lucide-react";
 import type { LeaderboardEntry } from "@/hooks/useGameRoom";
+import { useLang } from "@/lib/i18n";
+import { LangToggle } from "@/components/ui/LangToggle";
 import { Logo } from "@/components/ui/Logo";
 
 interface LeaderboardScreenProps {
@@ -19,18 +21,22 @@ export function LeaderboardScreen({
   onPlayAgain,
   onLeave,
 }: LeaderboardScreenProps) {
+  const { t } = useLang();
   const winner = entries[0];
 
   return (
     <div className="animate-fade-up flex flex-1 flex-col gap-6 py-2">
-      <header className="flex items-center justify-between">
+      <header className="flex flex-wrap items-center justify-between gap-2">
         <Logo size="sm" />
-        <span
-          dir="ltr"
-          className="rounded-full border border-white/10 bg-white/5 px-3 py-1 font-mono text-xs font-bold tracking-widest text-slate-300"
-        >
-          {roomCode}
-        </span>
+        <div className="flex items-center gap-2">
+          <LangToggle />
+          <span
+            dir="ltr"
+            className="rounded-full border border-white/10 bg-white/5 px-3 py-1 font-mono text-xs font-bold tracking-widest text-slate-300"
+          >
+            {roomCode}
+          </span>
+        </div>
       </header>
 
       {/* بطاقة الفائز */}
@@ -39,7 +45,7 @@ export function LeaderboardScreen({
           <Trophy className="h-9 w-9" strokeWidth={2.2} />
         </div>
         <p className="text-xs font-bold tracking-wide text-amber-300">
-          النتائج النهائية
+          {t("leaderboard.finalResults")}
         </p>
         {winner ? (
           <>
@@ -47,18 +53,20 @@ export function LeaderboardScreen({
               {winner.name}
             </h1>
             <p className="mt-1 text-sm font-bold text-amber-200/90">
-              البطل برصيد {winner.score} نقطة!
+              {t("leaderboard.champion", { score: winner.score })}
             </p>
           </>
         ) : (
-          <h1 className="mt-1 text-2xl font-black text-white">انتهت اللعبة!</h1>
+          <h1 className="mt-1 text-2xl font-black text-white">
+            {t("leaderboard.gameOver")}
+          </h1>
         )}
       </section>
 
       {/* جدول الترتيب */}
       <section className="rounded-3xl border border-white/10 bg-[#121629]/90 p-5 shadow-lg">
         <h2 className="mb-4 text-base font-extrabold text-white">
-          ترتيب اللاعبين
+          {t("leaderboard.ranking")}
         </h2>
         <ul className="space-y-2.5">
           {entries.map((entry) => {
@@ -100,12 +108,12 @@ export function LeaderboardScreen({
                     </span>
                     {entry.isMe && (
                       <span className="shrink-0 rounded-md bg-violet-500/25 px-1.5 py-0.5 text-[10px] font-bold text-violet-200">
-                        أنت
+                        {t("common.you")}
                       </span>
                     )}
                     {!entry.isOnline && (
                       <span className="shrink-0 text-[10px] font-semibold text-slate-500">
-                        (غادر)
+                        {t("leaderboard.left")}
                       </span>
                     )}
                   </div>
@@ -117,8 +125,8 @@ export function LeaderboardScreen({
                   }`}
                 >
                   {entry.score}
-                  <span className="mr-1 font-sans text-xs font-semibold text-slate-400">
-                    نقطة
+                  <span className="ms-1 font-sans text-xs font-semibold text-slate-400">
+                    {t("leaderboard.pointsSuffix")}
                   </span>
                 </span>
               </li>
@@ -136,12 +144,12 @@ export function LeaderboardScreen({
             className="flex w-full cursor-pointer items-center justify-center gap-2.5 rounded-2xl bg-gradient-to-l from-violet-600 via-fuchsia-600 to-violet-600 px-5 py-4 text-base font-black text-white shadow-lg shadow-violet-600/25 transition hover:brightness-110 active:scale-[0.99]"
           >
             <RotateCcw className="h-5 w-5" />
-            <span>لعب مرة أخرى</span>
+            <span>{t("leaderboard.playAgain")}</span>
           </button>
         ) : (
           <div className="flex items-center justify-center gap-2.5 rounded-2xl border border-violet-500/20 bg-violet-500/5 px-4 py-3.5 text-sm font-semibold text-violet-200">
             <span className="h-2 w-2 animate-pulse rounded-full bg-violet-400" />
-            <span>في انتظار المضيف (Host) لبدء جولة جديدة...</span>
+            <span>{t("leaderboard.waitingHost")}</span>
           </div>
         )}
 
@@ -151,7 +159,7 @@ export function LeaderboardScreen({
           className="flex w-full cursor-pointer items-center justify-center gap-2 rounded-2xl border border-white/10 bg-white/5 px-5 py-3 text-sm font-bold text-slate-300 transition hover:bg-white/10 hover:text-white"
         >
           <Home className="h-4 w-4" />
-          <span>العودة للصفحة الرئيسية</span>
+          <span>{t("common.backToHome")}</span>
         </button>
       </div>
     </div>

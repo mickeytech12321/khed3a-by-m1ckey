@@ -1,15 +1,23 @@
 "use client";
 
 import type { ReactNode } from "react";
-import { Layers, ListOrdered, Play } from "lucide-react";
-import { CATEGORY_LIST } from "@/data/riddles";
-import { ROUND_OPTIONS, getFilteredRiddles, type CategoryFilter } from "@/lib/game";
+import { Layers, ListOrdered, Play, Timer } from "lucide-react";
+import { CATEGORY_LIST, categoryText } from "@/data/riddles";
+import {
+  QUESTION_TIME_OPTIONS,
+  ROUND_OPTIONS,
+  getFilteredRiddles,
+  type CategoryFilter,
+} from "@/lib/game";
+import { useLang } from "@/lib/i18n";
 
 interface OfflineSetupProps {
   rounds: number;
   onRoundsChange: (rounds: number) => void;
   category: CategoryFilter;
   onCategoryChange: (category: CategoryFilter) => void;
+  questionSeconds: number;
+  onQuestionSecondsChange: (seconds: number) => void;
   onStart: () => void;
   startLabel: string;
   startDisabled?: boolean;
@@ -17,17 +25,20 @@ interface OfflineSetupProps {
   children?: ReactNode;
 }
 
-/** إعدادات مباراة أوفلاين: عدد الجولات + التصنيف (نفس خيارات الأونلاين) */
+/** إعدادات مباراة أوفلاين: عدد الجولات + وقت السؤال + التصنيف (نفس خيارات الأونلاين) */
 export function OfflineSetup({
   rounds,
   onRoundsChange,
   category,
   onCategoryChange,
+  questionSeconds,
+  onQuestionSecondsChange,
   onStart,
   startLabel,
   startDisabled = false,
   children,
 }: OfflineSetupProps) {
+  const { lang, t } = useLang();
   const available = getFilteredRiddles(category).length;
   const effectiveRounds = Math.min(rounds, available);
 
@@ -40,9 +51,13 @@ export function OfflineSetup({
         <div className="space-y-2.5">
           <span className="flex items-center gap-2 text-sm font-bold text-slate-200">
             <ListOrdered className="h-4 w-4 text-violet-400" />
-            <span>عدد الجولات</span>
+            <span>{t("setup.rounds")}</span>
           </span>
-          <div className="grid grid-cols-3 gap-2" role="radiogroup" aria-label="عدد الجولات">
+          <div
+            className="grid grid-cols-3 gap-2"
+            role="radiogroup"
+            aria-label={t("setup.rounds")}
+          >
             {ROUND_OPTIONS.map((option) => {
               const disabled = option > available;
               const selected = rounds === option;
@@ -62,43 +77,85 @@ export function OfflineSetup({
                         : "cursor-pointer border-white/10 bg-white/[0.04] text-slate-300 hover:border-violet-400/50 hover:bg-white/[0.07]"
                   }`}
                 >
-                  {option} جولات
+                  {t("setup.roundsButton", { count: option })}
                 </button>
               );
             })}
           </div>
           {effectiveRounds < rounds && (
             <p className="text-xs font-semibold text-amber-300">
-              التصنيف ده فيه {available} أسئلة بس، فالمباراة هتبقى {effectiveRounds} جولات.
+              {t("setup.availableWarning", {
+                available,
+                effective: effectiveRounds,
+              })}
             </p>
           )}
+        </div>
+
+        {/* وقت السؤال */}
+        <div className="space-y-2.5">
+          <span className="flex items-center gap-2 text-sm font-bold text-slate-200">
+            <Timer className="h-4 w-4 text-violet-400" />
+            <span>{t("setup.questionTime")}</span>
+          </span>
+          <div
+            className="grid grid-cols-4 gap-2"
+            role="radiogroup"
+            aria-label={t("setup.questionTime")}
+          >
+            {QUESTION_TIME_OPTIONS.map((seconds) => {
+              const selected = questionSeconds === seconds;
+              return (
+                <button
+                  key={seconds}
+                  type="button"
+                  role="radio"
+                  aria-checked={selected}
+                  onClick={() => onQuestionSecondsChange(seconds)}
+                  className={`min-h-[44px] rounded-2xl border px-3 py-3 text-sm font-extrabold transition ${
+                    selected
+                      ? "border-violet-400 bg-violet-500/20 text-white shadow-lg shadow-violet-500/15"
+                      : "cursor-pointer border-white/10 bg-white/[0.04] text-slate-300 hover:border-violet-400/50 hover:bg-white/[0.07]"
+                  }`}
+                >
+                  {seconds}
+                  {t("common.secondsShort")}
+                </button>
+              );
+            })}
+          </div>
         </div>
 
         {/* التصنيف */}
         <div className="space-y-2.5">
           <span className="flex items-center gap-2 text-sm font-bold text-slate-200">
             <Layers className="h-4 w-4 text-violet-400" />
-            <span>تصنيف الأسئلة</span>
+            <span>{t("setup.category")}</span>
           </span>
-          <div className="grid grid-cols-2 gap-2 sm:grid-cols-3" role="radiogroup" aria-label="تصنيف الأسئلة">
+          <div
+            className="grid grid-cols-2 gap-2 sm:grid-cols-3"
+            role="radiogroup"
+            aria-label={t("setup.category")}
+          >
             <button
               type="button"
               role="radio"
               aria-checked={category === "all"}
               onClick={() => onCategoryChange("all")}
-              className={`rounded-2xl border px-3 py-3 text-right text-sm font-extrabold transition ${
+              className={`rounded-2xl border px-3 py-3 text-start text-sm font-extrabold transition ${
                 category === "all"
                   ? "border-violet-400 bg-violet-500/20 text-white shadow-lg shadow-violet-500/15"
                   : "cursor-pointer border-white/10 bg-white/[0.04] text-slate-300 hover:border-violet-400/50 hover:bg-white/[0.07]"
               }`}
             >
-              <span className="block">🎲 الكل</span>
+              <span className="block">🎲 {t("setup.categoryAll")}</span>
               <span className="mt-0.5 block text-[11px] font-semibold text-slate-400">
-                خليط من كل التصنيفات
+                {t("setup.categoryAllSub")}
               </span>
             </button>
             {CATEGORY_LIST.map((item) => {
               const selected = category === item.id;
+              const catText = categoryText(item, lang);
               return (
                 <button
                   key={item.id}
@@ -106,17 +163,17 @@ export function OfflineSetup({
                   role="radio"
                   aria-checked={selected}
                   onClick={() => onCategoryChange(item.id)}
-                  className={`rounded-2xl border px-3 py-3 text-right text-sm font-extrabold transition ${
+                  className={`rounded-2xl border px-3 py-3 text-start text-sm font-extrabold transition ${
                     selected
                       ? "border-violet-400 bg-violet-500/20 text-white shadow-lg shadow-violet-500/15"
                       : "cursor-pointer border-white/10 bg-white/[0.04] text-slate-300 hover:border-violet-400/50 hover:bg-white/[0.07]"
                   }`}
                 >
                   <span className="block">
-                    {item.emoji} {item.shortLabel}
+                    {item.emoji} {catText.shortLabel}
                   </span>
                   <span className="mt-0.5 block text-[11px] font-semibold text-slate-400">
-                    {item.description}
+                    {catText.description}
                   </span>
                 </button>
               );

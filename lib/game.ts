@@ -8,10 +8,35 @@ export const QUESTION_DURATION_MS = 15_000;
 export const REVEAL_DURATION_MS = 4_000;
 export const ROOM_CODE_LENGTH = 6;
 
+/** خيارات وقت السؤال بالثواني (يختارها المضيف قبل بدء اللعبة) */
+export const QUESTION_TIME_OPTIONS = [10, 15, 20, 30] as const;
+export const DEFAULT_QUESTION_SECONDS = 15;
+
+/** يحوّل أي قيمة قادمة من الإعدادات/الخادم إلى وقت سؤال صالح (الافتراضي 15) */
+export function normalizeQuestionSeconds(value: unknown): number {
+  const n =
+    typeof value === "number"
+      ? value
+      : typeof value === "string"
+        ? Number(value)
+        : Number.NaN;
+  return (QUESTION_TIME_OPTIONS as readonly number[]).includes(n)
+    ? n
+    : DEFAULT_QUESTION_SECONDS;
+}
+
 /** الحروف والأرقام المستخدمة لتوليد كود الغرفة (دون الحروف الملتبسة مثل O/0 وI/1) */
 const ROOM_CODE_CHARS = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 
 export const ARABIC_OPTION_LETTERS = ["أ", "ب", "ج", "د"] as const;
+export const ENGLISH_OPTION_LETTERS = ["A", "B", "C", "D"] as const;
+
+/** حروف الاختيارات حسب لغة الواجهة */
+export function optionLetters(
+  lang: "ar" | "en"
+): readonly string[] {
+  return lang === "en" ? ENGLISH_OPTION_LETTERS : ARABIC_OPTION_LETTERS;
+}
 
 export interface PresencePlayer {
   id: string;
@@ -25,6 +50,8 @@ export interface PresencePlayer {
 export interface RoomSettings {
   totalRounds: number;
   category: CategoryFilter;
+  /** وقت كل سؤال بالثواني: 10 أو 15 أو 20 أو 30 */
+  questionSeconds: number;
 }
 
 export interface PlayerAnswer {
@@ -114,6 +141,7 @@ export function createInitialRoomState(
     settings: {
       totalRounds: 5,
       category: "all",
+      questionSeconds: DEFAULT_QUESTION_SECONDS,
     },
     riddleIds: [],
     currentRound: 0,
@@ -149,11 +177,17 @@ export function getRiddleById(id: string | undefined): Riddle | null {
  * حساب النقاط بناءً على صحة الإجابة وسرعتها:
  * - إجابة خاطئة: 0 نقطة
  * - إجابة صحيحة: 500 نقطة أساسية + حتى 500 نقطة إضافية للسرعة (الإجمالي 500 إلى 1000)
+ * تُقاس السرعة نسبةً إلى مدة السؤال المختارة (durationMs).
  */
-export function calculatePoints(isCorrect: boolean, elapsedMs: number): number {
+export function calculatePoints(
+  isCorrect: boolean,
+  elapsedMs: number,
+  durationMs: number = QUESTION_DURATION_MS
+): number {
   if (!isCorrect) return 0;
-  const clamped = Math.max(0, Math.min(QUESTION_DURATION_MS, elapsedMs));
-  const speedRatio = 1 - clamped / QUESTION_DURATION_MS;
+  const duration = durationMs > 0 ? durationMs : QUESTION_DURATION_MS;
+  const clamped = Math.max(0, Math.min(duration, elapsedMs));
+  const speedRatio = 1 - clamped / duration;
   return Math.round(500 + 500 * speedRatio);
 }
 
