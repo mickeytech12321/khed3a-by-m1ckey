@@ -77,21 +77,21 @@ export const CATEGORY_MAP: Record<RiddleCategory, CategoryMeta> =
     {} as Record<RiddleCategory, CategoryMeta>
   );
 
+/**
+ * الأسئلة دائماً بالعربي أياً كانت لغة الواجهة — قاعدة ميكي الثابتة في
+ * ألعابه: التبديل EN/AR يترجم الواجهة فقط، ونص السؤال والاختيارات
+ * والشرح يفضل عربي. حقول *En موجودة في البيانات لكنها غير مستخدمة.
+ */
 export function riddleText(
   riddle: Riddle,
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars
   lang: Lang
 ): { question: string; options: string[]; explanation: string } {
-  return lang === "en"
-    ? {
-        question: riddle.questionEn,
-        options: riddle.optionsEn,
-        explanation: riddle.explanationEn,
-      }
-    : {
-        question: riddle.question,
-        options: riddle.options,
-        explanation: riddle.explanation,
-      };
+  return {
+    question: riddle.question,
+    options: riddle.options,
+    explanation: riddle.explanation,
+  };
 }
 
 export function categoryText(

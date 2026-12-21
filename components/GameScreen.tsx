@@ -167,7 +167,7 @@ export function GameScreen({
 
       {/* بطاقة السؤال */}
       <section className="animate-pop-in rounded-3xl border border-white/10 bg-[#121629]/90 p-5 shadow-2xl shadow-black/40 sm:p-7">
-        <h1 className="text-center text-lg font-extrabold leading-relaxed text-white sm:text-2xl sm:leading-relaxed">
+        <h1 dir="auto" className="text-center text-lg font-extrabold leading-relaxed text-white sm:text-2xl sm:leading-relaxed">
           {text.question}
         </h1>
       </section>
@@ -247,7 +247,7 @@ export function GameScreen({
               >
                 {letters[index]}
               </span>
-              <span className="flex-1 leading-snug">{option}</span>
+              <span dir="auto" className="flex-1 leading-snug">{option}</span>
               {statusIcon}
             </button>
           );
@@ -287,7 +287,7 @@ export function GameScreen({
                 : t("common.zeroPoints")}
             </span>
           </div>
-          <p className="text-sm leading-relaxed text-slate-200">
+          <p dir="auto" className="text-sm leading-relaxed text-slate-200">
             {text.explanation}
           </p>
         </section>
