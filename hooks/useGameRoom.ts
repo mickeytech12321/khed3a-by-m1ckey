@@ -810,7 +810,7 @@ export function useGameRoom({
     resetLifelineLocal();
     void pushWithRetry((current) => {
       if (current.phase !== "lobby") return null;
-      const available = getFilteredRiddles(current.settings.category);
+      const available = getFilteredRiddles(current.settings.category, current.settings.questionSeconds);
       if (available.length === 0) return null;
 
       const selectedRiddles = shuffleArray(available).slice(
