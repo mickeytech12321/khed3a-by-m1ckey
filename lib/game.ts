@@ -154,9 +154,18 @@ export function createInitialRoomState(
   };
 }
 
-export function getFilteredRiddles(category: CategoryFilter): Riddle[] {
-  if (category === "all") return RIDDLES;
-  return RIDDLES.filter((r) => r.category === category);
+export function getFilteredRiddles(
+  category: CategoryFilter,
+  questionSeconds?: number
+): Riddle[] {
+  const pool =
+    category === "all" ? RIDDLES : RIDDLES.filter((r) => r.category === category);
+  // الجولات السريعة (10 ثواني) تستبعد الأسئلة الصعبة/الطويلة لو الباقي يكفي
+  if (questionSeconds !== undefined && questionSeconds <= 10) {
+    const easy = pool.filter((r) => !r.hard);
+    if (easy.length >= 15) return easy;
+  }
+  return pool;
 }
 
 export function shuffleArray<T>(items: T[]): T[] {

@@ -37,9 +37,10 @@ export interface OfflineAnswer {
 /** يجهّز أسئلة مباراة أوفلاين: اختيار عشوائي + خلط ترتيب الاختيارات */
 export function prepareQuestions(
   category: CategoryFilter,
-  totalRounds: number
+  totalRounds: number,
+  questionSeconds?: number
 ): PreparedQuestion[] {
-  const pool = getFilteredRiddles(category);
+  const pool = getFilteredRiddles(category, questionSeconds);
   const count = Math.max(1, Math.min(totalRounds, pool.length));
   return shuffleArray(pool)
     .slice(0, count)

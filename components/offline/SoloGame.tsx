@@ -72,7 +72,7 @@ export function SoloGame({
   const question = questions[currentRound] ?? null;
 
   const startGame = useCallback(() => {
-    const prepared = prepareQuestions(category, rounds);
+    const prepared = prepareQuestions(category, rounds, questionSeconds);
     setQuestions(prepared);
     setCurrentRound(0);
     setAnswer(null);
@@ -86,7 +86,7 @@ export function SoloGame({
     recordedRef.current = false;
     questionStartedAtRef.current = Date.now();
     setPhase("playing");
-  }, [category, rounds]);
+  }, [category, rounds, questionSeconds]);
 
   const finishQuestion = useCallback(
     (optionIndex: number | null) => {

@@ -86,13 +86,13 @@ export function LocalGame() {
         lifelineUsed: false,
       }))
     );
-    setBaseQuestions(prepareQuestions(category, rounds));
+    setBaseQuestions(prepareQuestions(category, rounds, questionSeconds));
     setCurrentRound(0);
     setCurrentPlayer(0);
     setRoundAnswers({});
     setEliminated([]);
     setPhase("handoff");
-  }, [names, category, rounds, t]);
+  }, [names, category, rounds, questionSeconds, t]);
 
   const beginTurn = useCallback(() => {
     const base = baseQuestions[currentRound];
