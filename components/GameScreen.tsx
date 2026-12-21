@@ -9,7 +9,13 @@ import {
   Users,
   XCircle,
 } from "lucide-react";
-import { CATEGORY_MAP, categoryText, riddleText, type Riddle } from "@/data/riddles";
+import {
+  CATEGORY_LIST,
+  CATEGORY_MAP,
+  categoryText,
+  riddleText,
+  type Riddle,
+} from "@/data/riddles";
 import {
   QUESTION_DURATION_MS,
   REVEAL_DURATION_MS,
@@ -58,7 +64,8 @@ export function GameScreen({
 }: GameScreenProps) {
   const { lang, t } = useLang();
   const isReveal = phase === "reveal";
-  const category = categoryText(CATEGORY_MAP[riddle.category], lang);
+  const categoryMeta = CATEGORY_MAP[riddle.category] ?? CATEGORY_LIST[0];
+  const category = categoryText(categoryMeta, lang);
   const text = riddleText(riddle, lang);
   const letters = optionLetters(lang);
 
@@ -97,7 +104,7 @@ export function GameScreen({
             })}
           </span>
           <span className="inline-flex items-center gap-1 rounded-xl border border-white/10 bg-white/[0.04] px-2.5 py-1.5 text-xs font-bold text-slate-200">
-            <span>{CATEGORY_MAP[riddle.category].emoji}</span>
+            <span>{categoryMeta.emoji}</span>
             <span>{category.shortLabel}</span>
           </span>
         </div>
