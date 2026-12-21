@@ -26,6 +26,9 @@ import {
   saveRoomDisplayName,
 } from "@/lib/player-storage";
 import { joinRoom, mapRoomError } from "@/lib/rooms";
+import { joinRoomCf } from "@/lib/cf/roomsCf";
+import { isCloudflareTransport } from "@/lib/cf/transport";
+import { useCfGameRoom } from "@/hooks/useCfGameRoom";
 
 type JoinState = "name" | "joining" | "joined" | "error";
 
@@ -52,7 +55,8 @@ export default function RoomPage() {
       setJoinState("joining");
       setJoinError(null);
       try {
-        const result = await joinRoom(roomCode, name);
+        const join = isCloudflareTransport() ? joinRoomCf : joinRoom;
+        const result = await join(roomCode, name);
         saveNickname(name);
         saveRoomDisplayName(roomCode, name);
         setDisplayName(name);
@@ -262,19 +266,50 @@ export default function RoomPage() {
   );
 }
 
-function ActiveRoom({
-  roomId,
-  roomCode,
-  userId,
-  displayName,
-}: {
+function ActiveRoom(props: {
   roomId: string;
   roomCode: string;
   userId: string;
   displayName: string;
 }) {
+  return isCloudflareTransport() ? (
+    <CfActiveRoom {...props} />
+  ) : (
+    <SupabaseActiveRoom {...props} />
+  );
+}
+
+function SupabaseActiveRoom(props: {
+  roomId: string;
+  roomCode: string;
+  userId: string;
+  displayName: string;
+}) {
+  const room = useGameRoom(props);
+  return <RoomView roomCode={props.roomCode} userId={props.userId} room={room} />;
+}
+
+function CfActiveRoom(props: {
+  roomId: string;
+  roomCode: string;
+  userId: string;
+  displayName: string;
+}) {
+  const room = useCfGameRoom(props);
+  return <RoomView roomCode={props.roomCode} userId={props.userId} room={room} />;
+}
+
+function RoomView({
+  roomCode,
+  userId,
+  room,
+}: {
+  roomCode: string;
+  userId: string;
+  room: ReturnType<typeof useGameRoom>;
+}) {
   const router = useRouter();
-  const { lang, t } = useLang();
+  const { t } = useLang();
   const {
     connectionStatus,
     errorMessage,
@@ -296,12 +331,7 @@ function ActiveRoom({
     submitAnswer,
     useLifeline,
     leaveRoom,
-  } = useGameRoom({
-    roomId,
-    roomCode,
-    userId,
-    displayName,
-  });
+  } = room;
 
   const handleLeave = useCallback(async () => {
     await leaveRoom();

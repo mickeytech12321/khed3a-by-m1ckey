@@ -24,6 +24,8 @@ import {
   saveRoomDisplayName,
 } from "@/lib/player-storage";
 import { createRoom, joinRoom, mapRoomError } from "@/lib/rooms";
+import { createRoomCf, joinRoomCf } from "@/lib/cf/roomsCf";
+import { isCloudflareTransport } from "@/lib/cf/transport";
 import { isSupabaseConfigured } from "@/lib/supabase";
 
 interface HomeScreenProps {
@@ -93,7 +95,8 @@ export function HomeScreen({ initialRoomCode = "" }: HomeScreenProps) {
 
     setBusyAction("create");
     try {
-      const result = await createRoom(validName, {
+      const create = isCloudflareTransport() ? createRoomCf : createRoom;
+      const result = await create(validName, {
         totalRounds: 5,
         category: "all",
         questionSeconds: DEFAULT_QUESTION_SECONDS,
@@ -122,7 +125,8 @@ export function HomeScreen({ initialRoomCode = "" }: HomeScreenProps) {
 
     setBusyAction("join");
     try {
-      const result = await joinRoom(normalized, validName);
+      const join = isCloudflareTransport() ? joinRoomCf : joinRoom;
+      const result = await join(normalized, validName);
       saveNickname(validName);
       saveRoomDisplayName(result.code, validName);
       router.push(`/room/${result.code}`);

@@ -1,0 +1,19 @@
+name = "khed3a-rooms"
+main = "src/index.js"
+compatibility_date = "2025-09-01"
+
+[vars]
+SUPABASE_URL = "https://tggilftggqetcxiadxwd.supabase.co"
+
+[[durable_objects.bindings]]
+name = "KHED3A_ROOMS"
+class_name = "Khed3aRoom"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["Khed3aRoom"]
+
+# Secrets (set with `wrangler secret put`, never committed):
+#   SUPABASE_SERVICE_KEY  - Supabase service_role key (profile reads + match write-back)
+#   BANK_SECRET           - shared secret for the app's /api/question-bank route
+#   VERCEL_BYPASS_SECRET  - optional, only while verifying a protected Vercel preview
