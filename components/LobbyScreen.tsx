@@ -1,6 +1,7 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import QRCode from "qrcode";
 import {
   Check,
   Copy,
@@ -18,7 +19,6 @@ import { CATEGORY_LIST, CATEGORY_MAP, categoryText } from "@/data/riddles";
 import {
   QUESTION_TIME_OPTIONS,
   ROUND_OPTIONS,
-  formatRoomShareUrl,
   getFilteredRiddles,
   normalizeQuestionSeconds,
   type CategoryFilter,
@@ -27,7 +27,10 @@ import {
 } from "@/lib/game";
 import type { ConnectionStatus } from "@/hooks/useCfGameRoom";
 import { useLang } from "@/lib/i18n";
+import { PlayerAvatar } from "@/components/PlayerAvatar";
 import { LangToggle } from "@/components/ui/LangToggle";
+import { useAvatarSeeds } from "@/hooks/useAvatarSeeds";
+import { canonicalGameOrigin, inviteUrlFor } from "@/lib/central-auth";
 import { Logo } from "@/components/ui/Logo";
 
 interface LobbyScreenProps {
@@ -58,6 +61,28 @@ export function LobbyScreen({
   const { lang, t } = useLang();
   const [copiedCode, setCopiedCode] = useState(false);
   const [copiedLink, setCopiedLink] = useState(false);
+  const [qrDataUrl, setQrDataUrl] = useState("");
+  const [inviteUrl, setInviteUrl] = useState("");
+  const avatarSeeds = useAvatarSeeds(players.map((player) => player.id));
+
+  // Room QR code: encodes the invite deep link, generated locally.
+  // Preview deployments encode their own origin so scans land back here;
+  // production (and its project host) encode the public origin.
+  useEffect(() => {
+    let active = true;
+    const url = inviteUrlFor(roomCode, canonicalGameOrigin(window.location.origin));
+    setInviteUrl(url);
+    void QRCode.toDataURL(url, { width: 480, margin: 2, errorCorrectionLevel: "M" })
+      .then((dataUrl) => {
+        if (active) setQrDataUrl(dataUrl);
+      })
+      .catch(() => {
+        if (active) setQrDataUrl("");
+      });
+    return () => {
+      active = false;
+    };
+  }, [roomCode]);
 
   const availableCount = getFilteredRiddles(settings.category).length;
   const effectiveRounds = Math.min(settings.totalRounds, availableCount);
@@ -125,17 +150,19 @@ export function LobbyScreen({
       </header>
 
       {/* بطاقة كود الغرفة */}
-      <section className="rounded-3xl border border-violet-500/25 bg-gradient-to-br from-[#161b34] to-[#111528] p-5 text-center shadow-xl shadow-black/30 sm:p-6">
-        <p className="text-xs font-bold tracking-wide text-violet-300">
-          {t("lobby.shareCode")}
-        </p>
-        <div
-          dir="ltr"
-          className="my-2 font-mono text-5xl font-black tracking-[0.28em] text-white sm:text-6xl"
-        >
-          {roomCode}
-        </div>
-        <div className="mt-4 flex flex-wrap items-center justify-center gap-2.5">
+      <section className="rounded-3xl border border-violet-500/25 bg-gradient-to-br from-[#161b34] to-[#111528] p-5 shadow-xl shadow-black/30 sm:p-6">
+        <div className="flex flex-col items-center gap-5 sm:flex-row sm:justify-between">
+          <div className="text-center sm:text-start">
+            <p className="text-xs font-bold tracking-wide text-violet-300">
+              {t("lobby.shareCode")}
+            </p>
+            <div
+              dir="ltr"
+              className="my-2 font-mono text-5xl font-black tracking-[0.28em] text-white sm:text-6xl"
+            >
+              {roomCode}
+            </div>
+            <div className="mt-4 flex flex-wrap items-center justify-center gap-2.5 sm:justify-start">
           <button
             type="button"
             onClick={() => void copyText(roomCode, "code")}
@@ -156,7 +183,7 @@ export function LobbyScreen({
 
           <button
             type="button"
-            onClick={() => void copyText(formatRoomShareUrl(roomCode), "link")}
+            onClick={() => void copyText(inviteUrl || inviteUrlFor(roomCode), "link")}
             className="inline-flex min-h-[44px] cursor-pointer items-center gap-2 rounded-xl border border-violet-400/25 bg-violet-500/10 px-4 py-2 text-sm font-bold text-violet-200 transition hover:bg-violet-500/20 active:scale-95"
           >
             {copiedLink ? (
@@ -170,7 +197,26 @@ export function LobbyScreen({
                 <span>{t("lobby.copyLink")}</span>
               </>
             )}
-          </button>
+            </button>
+            </div>
+          </div>
+
+          {qrDataUrl && (
+            <div className="flex shrink-0 flex-col items-center gap-2">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src={qrDataUrl}
+                alt={`${t("lobby.qrAlt")} ${roomCode}`}
+                data-invite-url={inviteUrl}
+                className="h-40 w-40 rounded-2xl bg-white p-2"
+                width={160}
+                height={160}
+              />
+              <p className="max-w-[11rem] text-center text-xs font-bold text-violet-200">
+                {t("lobby.qrCaption")}
+              </p>
+            </div>
+          )}
         </div>
       </section>
 
@@ -198,9 +244,6 @@ export function LobbyScreen({
               const isPlayerHost = player.id === effectiveHostId;
               const isMe = player.id === playerId;
               const isOnline = player.isOnline ?? true;
-              const initial =
-                player.name.trim().charAt(0).toUpperCase() ||
-                (lang === "en" ? "?" : "؟");
 
               return (
                 <li
@@ -211,15 +254,13 @@ export function LobbyScreen({
                       : "border-white/5 bg-white/[0.03]"
                   } ${isOnline ? "" : "opacity-60"}`}
                 >
-                  <span
-                    className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl text-sm font-black ${
-                      isPlayerHost
-                        ? "bg-amber-400/20 text-amber-300 ring-1 ring-amber-400/30"
-                        : "bg-slate-700/60 text-slate-200"
+                  <PlayerAvatar
+                    name={player.name}
+                    seed={avatarSeeds[player.id] ?? player.avatarSeed}
+                    className={`h-9 w-9 text-sm ${
+                      isPlayerHost ? "ring-1 ring-amber-400/40" : ""
                     }`}
-                  >
-                    {initial}
-                  </span>
+                  />
                   <div className="min-w-0 flex-1">
                     <div className="flex items-center gap-1.5">
                       <span className="truncate text-sm font-bold text-white">

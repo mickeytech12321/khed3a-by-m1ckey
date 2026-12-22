@@ -3,7 +3,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { Session, User } from "@supabase/supabase-js";
 import { translate, type Lang } from "@/lib/i18n";
-import { getSupabaseClient } from "@/lib/supabase";
+import { stripFragmentSession } from "@/lib/central-auth";
+import { centralHandoffReady, getSupabaseClient } from "@/lib/supabase";
 
 export interface Profile {
   id: string;
@@ -102,9 +103,14 @@ export function useAuth(): UseAuthResult {
       }
     };
 
-    void client.auth.getSession().then(({ data }) => {
-      applySession(data.session);
-    });
+    // Adopt a central-login fragment handoff (if any) before reading the
+    // session, then re-strip tokens the Next router may have restored.
+    void centralHandoffReady()
+      .then(() => client.auth.getSession())
+      .then(({ data }) => {
+        stripFragmentSession();
+        applySession(data.session);
+      });
 
     const { data: subscription } = client.auth.onAuthStateChange(
       (_event, nextSession) => {

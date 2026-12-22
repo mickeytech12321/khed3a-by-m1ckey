@@ -45,6 +45,8 @@ export interface PresencePlayer {
   prefersHost: boolean;
   /** هل اللاعب متصل حالياً (نبضة حديثة) — يُستخدم في اللوبي ولوحة النتائج */
   isOnline?: boolean;
+  /** صورة البروفايل الموحدة (profiles.avatar_seed) وقت الدخول */
+  avatarSeed?: string | null;
 }
 
 export interface RoomSettings {
@@ -227,8 +229,8 @@ export function pickTwoWrongOptionIndices(
 }
 
 export function formatRoomShareUrl(roomCode: string): string {
-  if (typeof window === "undefined") return `/room/${roomCode}`;
-  return `${window.location.origin}/room/${roomCode}`;
+  if (typeof window === "undefined") return `/room/${roomCode}?join=${roomCode}`;
+  return `${window.location.origin}/room/${roomCode}?join=${roomCode}`;
 }
 
 export function resolveHostId(

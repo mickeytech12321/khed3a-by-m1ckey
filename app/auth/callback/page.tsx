@@ -1,5 +1,11 @@
 "use client";
 
+/**
+ * Legacy email-confirmation callback for old links. New sign-ins happen
+ * on the central accounts page; this route only finishes an old
+ * confirmation/OAuth code exchange and lands on `next`.
+ */
+
 import { Suspense, useEffect, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Loader2 } from "lucide-react";

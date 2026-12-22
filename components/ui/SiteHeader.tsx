@@ -3,10 +3,12 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { LogIn, LogOut, Menu, User, Users, X } from "lucide-react";
+import { LogIn, LogOut, Menu, Users, X } from "lucide-react";
 import { Logo } from "@/components/ui/Logo";
 import { LangToggle } from "@/components/ui/LangToggle";
+import { PlayerAvatar } from "@/components/PlayerAvatar";
 import { displayNameFor, useAuth } from "@/hooks/useAuth";
+import { useCentralLoginUrl } from "@/lib/use-central-login-url";
 import { useLang, type DictKey } from "@/lib/i18n";
 
 const NAV_LINKS: { href: string; labelKey: DictKey }[] = [
@@ -24,6 +26,10 @@ export function SiteHeader() {
   const { user, profile, loading, signOut } = useAuth();
   const { lang, t } = useLang();
   const [menuOpen, setMenuOpen] = useState(false);
+  // Central sign-in returns to the page the player is on (never /auth).
+  const returnPath =
+    pathname && !pathname.startsWith("/auth") ? pathname : "/online";
+  const centralHref = useCentralLoginUrl(lang, returnPath);
 
   // إغلاق قائمة الموبايل عند تغيّر الصفحة
   useEffect(() => {
@@ -39,20 +45,24 @@ export function SiteHeader() {
   const authActions = (
     <>
       {!loading && !user && (
-        <Link
-          href="/auth"
+        <a
+          href={centralHref}
           onClick={() => setMenuOpen(false)}
           className="inline-flex items-center gap-1.5 rounded-xl border border-white/15 bg-white/5 px-3.5 py-2.5 text-sm font-extrabold text-slate-100 transition hover:bg-white/10 active:scale-[0.98]"
         >
           <LogIn className="h-4 w-4 text-violet-300" />
           <span>{t("nav.signIn")}</span>
-        </Link>
+        </a>
       )}
 
       {!loading && user && (
         <>
           <span className="inline-flex max-w-[9rem] items-center gap-1.5 rounded-xl border border-violet-500/30 bg-violet-500/10 px-3 py-2.5 text-sm font-extrabold text-violet-100 sm:max-w-[12rem]">
-            <User className="h-4 w-4 shrink-0 text-violet-300" />
+            <PlayerAvatar
+              name={displayNameFor(user, profile, lang)}
+              seed={profile?.avatar_seed}
+              className="h-6 w-6 text-[10px]"
+            />
             <span className="truncate">
               {displayNameFor(user, profile, lang)}
             </span>

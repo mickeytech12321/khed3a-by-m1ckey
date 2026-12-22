@@ -3,7 +3,9 @@
 import { Crown, Home, Medal, RotateCcw, Trophy } from "lucide-react";
 import type { LeaderboardEntry } from "@/hooks/useCfGameRoom";
 import { useLang } from "@/lib/i18n";
+import { PlayerAvatar } from "@/components/PlayerAvatar";
 import { LangToggle } from "@/components/ui/LangToggle";
+import { useAvatarSeeds } from "@/hooks/useAvatarSeeds";
 import { Logo } from "@/components/ui/Logo";
 
 interface LeaderboardScreenProps {
@@ -23,6 +25,7 @@ export function LeaderboardScreen({
 }: LeaderboardScreenProps) {
   const { t } = useLang();
   const winner = entries[0];
+  const avatarSeeds = useAvatarSeeds(entries.map((entry) => entry.id));
 
   return (
     <div className="animate-fade-up flex flex-1 flex-col gap-6 py-2">
@@ -49,9 +52,16 @@ export function LeaderboardScreen({
         </p>
         {winner ? (
           <>
-            <h1 className="mt-1 text-2xl font-black text-white sm:text-3xl">
-              {winner.name}
-            </h1>
+            <div className="mt-2 flex items-center justify-center gap-3">
+              <PlayerAvatar
+                name={winner.name}
+                seed={avatarSeeds[winner.id] ?? winner.avatarSeed}
+                className="h-14 w-14 text-xl ring-2 ring-amber-400/50"
+              />
+              <h1 className="text-2xl font-black text-white sm:text-3xl">
+                {winner.name}
+              </h1>
+            </div>
             <p className="mt-1 text-sm font-bold text-amber-200/90">
               {t("leaderboard.champion", { score: winner.score })}
             </p>
@@ -101,6 +111,11 @@ export function LeaderboardScreen({
                   )}
                 </span>
 
+                <PlayerAvatar
+                  name={entry.name}
+                  seed={avatarSeeds[entry.id] ?? entry.avatarSeed}
+                  className="h-9 w-9 text-sm"
+                />
                 <div className="min-w-0 flex-1">
                   <div className="flex items-center gap-1.5">
                     <span className="truncate text-sm font-extrabold text-white sm:text-base">
