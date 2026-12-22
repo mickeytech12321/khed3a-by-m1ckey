@@ -23,6 +23,8 @@ import {
   saveNickname,
   saveRoomDisplayName,
 } from "@/lib/player-storage";
+import { savePendingJoin } from "@/lib/central-auth";
+import { useCentralLoginUrl } from "@/lib/use-central-login-url";
 import { mapRoomError } from "@/lib/rooms";
 import { createRoomCf, joinRoomCf } from "@/lib/cf/roomsCf";
 import { isSupabaseConfigured } from "@/lib/supabase";
@@ -67,12 +69,16 @@ export function HomeScreen({ initialRoomCode = "" }: HomeScreenProps) {
   }, [initialRoomCode]);
 
   const invitedCode = normalizeRoomCode(initialRoomCode);
+  // Sign-in lives on the central accounts page; an invited player returns
+  // straight into the room (deep link auto-joins), everyone else to /online.
   const authNextPath =
     invitedCode.length === ROOM_CODE_LENGTH
-      ? `/online?room=${invitedCode}`
+      ? `/room/${invitedCode}?join=${invitedCode}`
       : "/online";
-  const signInHref = `/auth?next=${encodeURIComponent(authNextPath)}`;
-  const signUpHref = `/auth?mode=signup&next=${encodeURIComponent(authNextPath)}`;
+  const centralHref = useCentralLoginUrl(lang, authNextPath);
+  const rememberInvite = () => {
+    if (invitedCode.length === ROOM_CODE_LENGTH) savePendingJoin(invitedCode);
+  };
 
   const validateNickname = (): string | null => {
     const trimmed = nickname.trim();
@@ -170,23 +176,23 @@ export function HomeScreen({ initialRoomCode = "" }: HomeScreenProps) {
               </p>
             </div>
 
-            <button
-              type="button"
-              onClick={() => router.push(signInHref)}
-              className="flex w-full cursor-pointer items-center justify-center gap-2.5 rounded-2xl bg-gradient-to-l from-violet-600 via-fuchsia-600 to-violet-600 bg-[length:200%_100%] px-5 py-4 text-base font-extrabold text-white shadow-lg shadow-violet-600/25 transition duration-200 hover:bg-right hover:shadow-violet-600/40 active:scale-[0.99]"
+            <a
+              href={centralHref}
+              onClick={rememberInvite}
+              className="flex w-full items-center justify-center gap-2.5 rounded-2xl bg-gradient-to-l from-violet-600 via-fuchsia-600 to-violet-600 bg-[length:200%_100%] px-5 py-4 text-base font-extrabold text-white shadow-lg shadow-violet-600/25 transition duration-200 hover:bg-right hover:shadow-violet-600/40 active:scale-[0.99]"
             >
               <LogIn className="h-5 w-5" />
               <span>{t("home.signIn")}</span>
-            </button>
+            </a>
 
-            <button
-              type="button"
-              onClick={() => router.push(signUpHref)}
-              className="flex w-full cursor-pointer items-center justify-center gap-2 rounded-2xl border border-white/15 bg-white/5 px-5 py-3.5 text-base font-bold text-white transition hover:bg-white/10 active:scale-[0.99]"
+            <a
+              href={centralHref}
+              onClick={rememberInvite}
+              className="flex w-full items-center justify-center gap-2 rounded-2xl border border-white/15 bg-white/5 px-5 py-3.5 text-base font-bold text-white transition hover:bg-white/10 active:scale-[0.99]"
             >
               <UserPlus className="h-5 w-5 text-violet-300" />
               <span>{t("home.signUp")}</span>
-            </button>
+            </a>
           </div>
         </section>
       ) : (

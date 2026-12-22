@@ -8,7 +8,7 @@ import {
   type FormEvent,
 } from "react";
 import { useParams, useRouter } from "next/navigation";
-import { ArrowLeft, ArrowRight, Loader2, User } from "lucide-react";
+import { ArrowLeft, ArrowRight, Loader2, LogIn, User } from "lucide-react";
 import { GameScreen } from "@/components/GameScreen";
 import { LeaderboardScreen } from "@/components/LeaderboardScreen";
 import { LobbyScreen } from "@/components/LobbyScreen";
@@ -16,7 +16,7 @@ import { Logo } from "@/components/ui/Logo";
 import { LangToggle } from "@/components/ui/LangToggle";
 import { Toast } from "@/components/ui/Toast";
 import { displayNameFor, useAuth } from "@/hooks/useAuth";
-import { ROOM_CODE_LENGTH, normalizeRoomCode } from "@/lib/game";
+import { normalizeRoomCode } from "@/lib/game";
 import { useLang } from "@/lib/i18n";
 import {
   getRoomDisplayName,
@@ -24,6 +24,18 @@ import {
   saveNickname,
   saveRoomDisplayName,
 } from "@/lib/player-storage";
+import {
+  centralLoginUrl,
+  clearCentralRedirect,
+  clearPendingJoin,
+  isValidRoomCode,
+  markCentralRedirect,
+  normalizeInviteCode,
+  readPendingJoin,
+  savePendingJoin,
+  wasCentralRedirected,
+} from "@/lib/central-auth";
+import { useCentralLoginUrl } from "@/lib/use-central-login-url";
 import { mapRoomError } from "@/lib/rooms";
 import { joinRoomCf } from "@/lib/cf/roomsCf";
 import { useCfGameRoom } from "@/hooks/useCfGameRoom";
@@ -34,7 +46,7 @@ export default function RoomPage() {
   const params = useParams<{ code: string }>();
   const router = useRouter();
   const roomCode = normalizeRoomCode(params?.code ?? "");
-  const validCode = roomCode.length === ROOM_CODE_LENGTH;
+  const validCode = isValidRoomCode(roomCode);
 
   const { user, profile, loading: authLoading } = useAuth();
   const { lang, t } = useLang();
@@ -47,6 +59,20 @@ export default function RoomPage() {
   const [joinError, setJoinError] = useState<string | null>(null);
   const nameEditedRef = useRef(false);
   const autoJoinTriedRef = useRef(false);
+  // QR / invite deep link (?join=CODE), read once on mount.
+  const [isDeepLink, setIsDeepLink] = useState(false);
+  const [redirectingToLogin, setRedirectingToLogin] = useState(false);
+  const centralHref = useCentralLoginUrl(
+    lang,
+    `/room/${roomCode}?join=${roomCode}`
+  );
+
+  useEffect(() => {
+    const joinParam = new URLSearchParams(window.location.search).get("join");
+    if (joinParam && normalizeInviteCode(joinParam) === roomCode) {
+      setIsDeepLink(true);
+    }
+  }, [roomCode]);
 
   const doJoin = useCallback(
     async (name: string) => {
@@ -54,12 +80,18 @@ export default function RoomPage() {
       setJoinError(null);
       try {
         const result = await joinRoomCf(roomCode, name);
+        clearPendingJoin();
+        clearCentralRedirect();
         saveNickname(name);
         saveRoomDisplayName(roomCode, name);
         setDisplayName(name);
         setRoomId(result.roomId);
         setJoinState("joined");
       } catch (err) {
+        // Full / missing / expired room: drop the pending invite so it
+        // cannot resurrect on the next visit.
+        clearPendingJoin();
+        clearCentralRedirect();
         setJoinError(mapRoomError(err, lang));
         setJoinState("error");
       }
@@ -67,14 +99,25 @@ export default function RoomPage() {
     [roomCode, lang]
   );
 
-  // غير مسجل الدخول؟ حوّله لصفحة الدخول مع العودة لهذه الغرفة بعدها.
+  // QR / invite deep link: signed-out scans go straight to the central
+  // accounts login (room preserved via pending-join + return_to) and land
+  // inside the room after sign-in. A plain room visit never auto-redirects
+  // — it shows the sign-in button. Loop guard: coming back still signed
+  // out shows the button instead of redirecting forever.
   useEffect(() => {
-    if (!authLoading && !user && validCode) {
-      router.replace(
-        `/auth?next=${encodeURIComponent(`/room/${roomCode}`)}`
-      );
+    if (!validCode) {
+      clearPendingJoin();
+      return;
     }
-  }, [authLoading, user, validCode, roomCode, router]);
+    if (authLoading || user || !isDeepLink) return;
+    if (wasCentralRedirected(roomCode)) return;
+    savePendingJoin(roomCode);
+    markCentralRedirect(roomCode);
+    setRedirectingToLogin(true);
+    window.location.assign(
+      centralLoginUrl(lang, `/room/${roomCode}?join=${roomCode}`)
+    );
+  }, [authLoading, user, validCode, isDeepLink, roomCode, lang]);
 
   // تعبئة اسم الدخول: اسم هذه الغرفة، ثم الاسم المحفوظ، ثم اسم الحساب.
   useEffect(() => {
@@ -86,15 +129,41 @@ export default function RoomPage() {
     setNameInput(initial);
   }, [user, profile, roomCode, lang]);
 
-  // دخل الغرفة دي قبل كده في نفس التبويب؟ ادخل على طول (تحديث صفحة مثلاً).
   useEffect(() => {
     if (!user || !validCode || autoJoinTriedRef.current) return;
+    const invited = isDeepLink || readPendingJoin() === roomCode;
     const savedName = getRoomDisplayName(roomCode);
     if (savedName) {
       autoJoinTriedRef.current = true;
       void doJoin(savedName);
+      return;
     }
-  }, [user, validCode, roomCode, doJoin]);
+    if (!invited) return;
+    // Invited (QR scan / back from central login): join straight in with
+    // the saved nickname or the account display name — no name form.
+    const joinWithAccountName = () => {
+      if (autoJoinTriedRef.current) return;
+      autoJoinTriedRef.current = true;
+      const name =
+        getStoredNickname() || displayNameFor(user, profile, lang);
+      void doJoin(name.trim().length >= 2 ? name.trim() : "لاعب");
+    };
+    if (profile) {
+      joinWithAccountName();
+      return;
+    }
+    // Give the profile row a moment to load so the room name is the
+    // account display name, not the email prefix.
+    const timer = setTimeout(joinWithAccountName, 1200);
+    return () => clearTimeout(timer);
+  }, [user, profile, validCode, isDeepLink, roomCode, lang, doJoin]);
+
+  // Signed-in deep link: clean ?join= out of the address bar.
+  useEffect(() => {
+    if (user && isDeepLink) {
+      window.history.replaceState(null, "", `/room/${roomCode}`);
+    }
+  }, [user, isDeepLink, roomCode]);
 
   const handleSubmitName = (e: FormEvent) => {
     e.preventDefault();
@@ -133,15 +202,60 @@ export default function RoomPage() {
     );
   }
 
-  if (authLoading || !user) {
+  if (authLoading) {
     return (
       <div className="flex flex-1 flex-col items-center justify-center gap-4">
         <Loader2 className="h-8 w-8 animate-spin text-violet-400" />
         <p className="text-sm font-bold text-slate-300">
-          {authLoading
-            ? t("common.checkingAccount")
-            : t("room.mustSignIn")}
+          {t("common.checkingAccount")}
         </p>
+      </div>
+    );
+  }
+
+  if (!user) {
+    return (
+      <div className="flex flex-1 flex-col items-center justify-center gap-6">
+        <div className="flex items-center gap-3">
+          <Logo size="sm" />
+          <LangToggle />
+        </div>
+        <section className="animate-pop-in w-full max-w-sm space-y-4 rounded-3xl border border-white/10 bg-[#121629]/90 p-6 text-center shadow-2xl">
+          <div>
+            <p className="text-xs font-bold text-slate-400">
+              {t("room.joiningTitle")}
+            </p>
+            <p
+              dir="ltr"
+              className="mt-1 font-mono text-3xl font-black tracking-[0.25em] text-amber-300"
+            >
+              {roomCode}
+            </p>
+          </div>
+          <p className="text-sm leading-relaxed text-slate-300">
+            {redirectingToLogin
+              ? t("room.redirectingToLogin")
+              : t("room.mustSignIn")}
+          </p>
+          <a
+            href={centralHref}
+            onClick={() => {
+              savePendingJoin(roomCode);
+              markCentralRedirect(roomCode);
+            }}
+            className="flex w-full items-center justify-center gap-2.5 rounded-2xl bg-gradient-to-l from-violet-600 via-fuchsia-600 to-violet-600 px-5 py-4 text-base font-extrabold text-white shadow-lg shadow-violet-600/25 transition hover:brightness-110 active:scale-[0.99]"
+          >
+            <LogIn className="h-5 w-5" />
+            <span>{t("home.signIn")}</span>
+          </a>
+          <button
+            type="button"
+            onClick={() => router.push("/")}
+            className="w-full cursor-pointer rounded-2xl border border-white/10 bg-white/5 px-6 py-3 text-sm font-bold text-white transition hover:bg-white/10"
+          >
+            {t("common.backToHome")}
+          </button>
+        </section>
       </div>
     );
   }

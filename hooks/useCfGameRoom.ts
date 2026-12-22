@@ -23,6 +23,7 @@ export type ConnectionStatus =
 export interface LeaderboardEntry {
   id: string;
   name: string;
+  avatarSeed: string | null;
   score: number;
   isOnline: boolean;
   isHost: boolean;
@@ -419,6 +420,7 @@ export function useCfGameRoom({
         joinedAt: member.joinedAt,
         prefersHost: member.role === "host",
         isOnline: member.connectionStatus === "online",
+        avatarSeed: member.avatarSeed || null,
       }))
       .sort((a, b) => a.joinedAt - b.joinedAt || a.id.localeCompare(b.id));
   }, [snapshot]);
@@ -477,6 +479,7 @@ export function useCfGameRoom({
         memberById.get(id)?.displayName ??
         snapshot.playerNames[id] ??
         translate(lang, "common.playerFallback"),
+      avatarSeed: memberById.get(id)?.avatarSeed || null,
       score: snapshot.scores[id] ?? 0,
       isOnline: onlineIds.has(id),
       isHost: id === snapshot.hostId,
