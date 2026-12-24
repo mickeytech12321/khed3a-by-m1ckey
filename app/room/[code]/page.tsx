@@ -10,6 +10,7 @@ import {
 import { useParams, useRouter } from "next/navigation";
 import { ArrowLeft, ArrowRight, Loader2, LogIn, User } from "lucide-react";
 import { GameScreen } from "@/components/GameScreen";
+import { GuestJoinForm } from "@/components/GuestJoinForm";
 import { LeaderboardScreen } from "@/components/LeaderboardScreen";
 import { LobbyScreen } from "@/components/LobbyScreen";
 import { RoomChat } from "@/components/RoomChat";
@@ -39,6 +40,11 @@ import {
 import { useCentralLoginUrl } from "@/lib/use-central-login-url";
 import { mapRoomError } from "@/lib/rooms";
 import { joinRoomCf } from "@/lib/cf/roomsCf";
+import {
+  clearGuestSession,
+  readGuestSession,
+  type GuestSession,
+} from "@/lib/guest-session";
 import { useCfGameRoom } from "@/hooks/useCfGameRoom";
 
 type JoinState = "name" | "joining" | "joined" | "error";
@@ -62,6 +68,9 @@ export default function RoomPage() {
   const autoJoinTriedRef = useRef(false);
   // QR / invite deep link (?join=CODE), read once on mount.
   const [isDeepLink, setIsDeepLink] = useState(false);
+  // Signed guest invite (?invite=TOKEN) + restored guest seat, if any.
+  const [inviteToken, setInviteToken] = useState<string | null>(null);
+  const [guestSession, setGuestSession] = useState<GuestSession | null>(null);
   const [redirectingToLogin, setRedirectingToLogin] = useState(false);
   const centralHref = useCentralLoginUrl(
     lang,
@@ -69,11 +78,22 @@ export default function RoomPage() {
   );
 
   useEffect(() => {
-    const joinParam = new URLSearchParams(window.location.search).get("join");
+    const params = new URLSearchParams(window.location.search);
+    const joinParam = params.get("join");
     if (joinParam && normalizeInviteCode(joinParam) === roomCode) {
       setIsDeepLink(true);
     }
+    const invite = params.get("invite");
+    if (invite) setInviteToken(invite);
   }, [roomCode]);
+
+  // Guest seat restore on refresh/reconnect while the room is alive —
+  // invite expiry/revoke never affects a guest already inside.
+  useEffect(() => {
+    if (authLoading || user || !validCode || guestSession) return;
+    const stored = readGuestSession(roomCode);
+    if (stored) setGuestSession(stored);
+  }, [authLoading, user, validCode, guestSession, roomCode]);
 
   const doJoin = useCallback(
     async (name: string) => {
@@ -110,7 +130,8 @@ export default function RoomPage() {
       clearPendingJoin();
       return;
     }
-    if (authLoading || user || !isDeepLink) return;
+    // Signed invite: guest form instead of the central-login redirect.
+    if (authLoading || user || !isDeepLink || inviteToken || guestSession) return;
     if (wasCentralRedirected(roomCode)) return;
     savePendingJoin(roomCode);
     markCentralRedirect(roomCode);
@@ -118,7 +139,7 @@ export default function RoomPage() {
     window.location.assign(
       centralLoginUrl(lang, `/room/${roomCode}?join=${roomCode}`)
     );
-  }, [authLoading, user, validCode, isDeepLink, roomCode, lang]);
+  }, [authLoading, user, validCode, isDeepLink, inviteToken, guestSession, roomCode, lang]);
 
   // تعبئة اسم الدخول: اسم هذه الغرفة، ثم الاسم المحفوظ، ثم اسم الحساب.
   useEffect(() => {
@@ -210,6 +231,46 @@ export default function RoomPage() {
         <p className="text-sm font-bold text-slate-300">
           {t("common.checkingAccount")}
         </p>
+      </div>
+    );
+  }
+
+  if (!user && guestSession) {
+    return (
+      <ActiveRoom
+        key={guestSession.guestId}
+        roomId={roomCode}
+        roomCode={roomCode}
+        userId={guestSession.guestId}
+        displayName={guestSession.displayName}
+        guestToken={guestSession.guestToken}
+      />
+    );
+  }
+
+  if (!user && inviteToken) {
+    return (
+      <div className="flex flex-1 flex-col items-center justify-center gap-6">
+        <div className="flex items-center gap-3">
+          <Logo size="sm" />
+          <LangToggle />
+        </div>
+        <GuestJoinForm
+          roomCode={roomCode}
+          invite={inviteToken}
+          signInHref={centralHref}
+          onSignIn={() => {
+            savePendingJoin(roomCode);
+            markCentralRedirect(roomCode);
+          }}
+          onJoined={(session) => {
+            clearPendingJoin();
+            clearCentralRedirect();
+            // Keep the signed invite out of the address bar once inside.
+            window.history.replaceState(null, "", `/room/${roomCode}`);
+            setGuestSession(session);
+          }}
+        />
       </div>
     );
   }
@@ -383,6 +444,7 @@ function ActiveRoom(props: {
   roomCode: string;
   userId: string;
   displayName: string;
+  guestToken?: string | null;
 }) {
   const room = useCfGameRoom(props);
   return <RoomView roomCode={props.roomCode} userId={props.userId} room={room} />;
@@ -422,13 +484,20 @@ function RoomView({
     submitAnswer,
     useLifeline,
     sendChat,
+    kickPlayer,
     leaveRoom,
   } = room;
 
   const handleLeave = useCallback(async () => {
+    clearGuestSession(roomCode);
     await leaveRoom();
     router.push("/online");
-  }, [leaveRoom, router]);
+  }, [leaveRoom, router, roomCode]);
+
+  // Kicked/closed/expired: the stored guest seat is gone either way.
+  useEffect(() => {
+    if (roomClosed) clearGuestSession(roomCode);
+  }, [roomClosed, roomCode]);
 
   if (connectionStatus === "unconfigured") {
     return (
@@ -471,7 +540,7 @@ function RoomView({
       <div className="flex flex-1 flex-col items-center justify-center gap-5 text-center">
         <div className="flex items-center gap-3"><Logo size="sm" /><LangToggle /></div>
         <div className="w-full max-w-md space-y-3">
-          <Toast variant="info" message={t("room.closed")} />
+          <Toast variant="info" message={errorMessage ?? t("room.closed")} />
           <button
             type="button"
             onClick={() => router.push("/online")}
@@ -502,6 +571,7 @@ function RoomView({
           onUpdateSettings={updateSettings}
           onStartGame={startGame}
           onLeave={() => void handleLeave()}
+          onKickPlayer={kickPlayer}
         />
       )}
 

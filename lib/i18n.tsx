@@ -298,6 +298,21 @@ const ar = {
   "room.setupStep3": "أعد تشغيل السيرفر ثم افتح الغرفة من جديد.",
   "room.closed": "الغرفة دي اتقفلت أو انتهت.",
   "room.unavailable": "الغرفة مش متاحة",
+  "guest.title": "ادخل كضيف",
+  "guest.subtitle": "من غير حساب — اكتب اسمك واختار صورة وادخل الروم على طول.",
+  "guest.avatarLabel": "اختار صورتك",
+  "guest.join": "ادخل الروم كضيف",
+  "guest.signInInstead": "عندي حساب — سجل دخول",
+  "guest.badge": "ضيف",
+  "guest.kick": "طرد",
+  "guest.regenerateInvite": "تجديد رابط الدعوة",
+  "guest.revokeInvite": "إلغاء رابط الدعوة",
+  "guest.inviteRevoked": "رابط الدعوة اتلغى — جدّده عشان تعمل QR جديد.",
+  "guest.captchaChecking": "كابتشا مخفية: جارٍ التحقق إنك مش روبوت…",
+  "guest.captchaVerified": "كابتشا مخفية: تم التحقق إنك مش روبوت",
+  "guest.captchaFailed": "كابتشا مخفية: فشل التحقق إنك مش روبوت، عيد تحميل الصفحة",
+  "guest.captchaReload": "عيد تحميل الصفحة",
+  "guest.captchaWait": "جارٍ التحقق…",
 
   // ===== صفحة الأوفلاين =====
   "offline.title": "مفيش نت دلوقتي — بس اللعب شغال!",
@@ -316,6 +331,14 @@ const ar = {
   "error.room.roundClosed": "الجولة دي خلصت.",
   "error.room.lifelineUsed": "استخدمت كارت الخدعة خلاص.",
   "error.room.generic": "حصلت مشكلة في الاتصال، حاول تاني.",
+  "error.room.inviteInvalid": "رابط الدعوة ده مش صالح، اطلب QR جديد من الهوست.",
+  "error.room.inviteRevoked": "رابط الدعوة ده اتلغى أو اتجدد، اطلب QR جديد من الهوست.",
+  "error.room.inviteExpired": "رابط الدعوة وصل لحد الدخول، اطلب من الهوست يجدده.",
+  "error.room.captchaFailed": "التحقق فشل، حاول تاني.",
+  "error.room.nameInvalid": "اكتب اسم من حرفين لـ 20 حرف.",
+  "error.room.nameBlocked": "الاسم ده مش مسموح، اختار اسم تاني.",
+  "error.room.banned": "الهوست طردك من الروم.",
+  "error.room.rateLimited": "محاولات كتير، استنى شوية وحاول تاني.",
 
 } as const;
 
@@ -594,6 +617,21 @@ const en: Record<DictKey, string> = {
   "room.setupStep3": "Restart the server, then open the room again.",
   "room.closed": "This room is closed or expired.",
   "room.unavailable": "Room unavailable",
+  "guest.title": "Join as guest",
+  "guest.subtitle": "No account needed — pick a name and picture and jump straight in.",
+  "guest.avatarLabel": "Pick your picture",
+  "guest.join": "Join room as guest",
+  "guest.signInInstead": "I have an account — sign in",
+  "guest.badge": "Guest",
+  "guest.kick": "Kick",
+  "guest.regenerateInvite": "Regenerate invite link",
+  "guest.revokeInvite": "Revoke invite link",
+  "guest.inviteRevoked": "Invite link revoked — regenerate it for a new QR.",
+  "guest.captchaChecking": "Hidden captcha: checking you're not a robot…",
+  "guest.captchaVerified": "Hidden captcha: verified, you're not a robot",
+  "guest.captchaFailed": "Hidden captcha: verification failed, reload the page",
+  "guest.captchaReload": "Reload the page",
+  "guest.captchaWait": "Checking…",
 
   // ===== Offline page =====
   "offline.title": "No internet right now — but the game still works!",
@@ -612,6 +650,14 @@ const en: Record<DictKey, string> = {
   "error.room.roundClosed": "This round is over.",
   "error.room.lifelineUsed": "You've already used the trick card.",
   "error.room.generic": "Something went wrong with the connection — try again.",
+  "error.room.inviteInvalid": "This invite link isn't valid — ask the host for a new QR.",
+  "error.room.inviteRevoked": "This invite link was revoked or regenerated — ask the host for a new QR.",
+  "error.room.inviteExpired": "This invite reached its join limit — ask the host to regenerate it.",
+  "error.room.captchaFailed": "Verification failed — try again.",
+  "error.room.nameInvalid": "Enter a name of 2–20 characters.",
+  "error.room.nameBlocked": "That name isn't allowed — pick another one.",
+  "error.room.banned": "The host kicked you from the room.",
+  "error.room.rateLimited": "Too many attempts — wait a bit and try again.",
 
 };
 

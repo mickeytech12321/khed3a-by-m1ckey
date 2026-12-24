@@ -151,6 +151,18 @@ describe("QR / invite deep link", () => {
     assert.equal(central.isValidRoomCode("nope!"), false);
   });
 
+  it("carries the signed guest invite in QR and copy-link alike", () => {
+    // Same inviteUrlFor output feeds both the QR and the copy-link button.
+    assert.equal(
+      central.inviteUrlFor("ABC234", GAME, "tok.en-123_abc"),
+      `${GAME}/room/ABC234?join=ABC234&invite=tok.en-123_abc`
+    );
+    assert.equal(
+      central.inviteUrlFor("ABC234", GAME, null),
+      `${GAME}/room/ABC234?join=ABC234`
+    );
+  });
+
   it("pending join + loop guard survive storage and clear cleanly", () => {
     const local = new Map();
     const session = new Map();

@@ -17,6 +17,7 @@ import { translate, useLang } from "@/lib/i18n";
 import { mapRoomError } from "@/lib/rooms";
 import { getSupabaseClient, isSupabaseConfigured } from "@/lib/supabase";
 import { getKhed3aWorkerWsUrl } from "@/lib/cf/transport";
+import { getDeviceId } from "@/lib/guest-session";
 export type ConnectionStatus =
   | "unconfigured"
   | "connecting"
@@ -47,6 +48,7 @@ interface CfMember {
   connectionStatus: string;
   joinedAt: number;
   avatarSeed: string;
+  isGuest?: boolean;
 }
 
 export interface ChatMessage {
@@ -100,6 +102,8 @@ interface UseCfGameRoomOptions {
   roomCode: string;
   userId: string;
   displayName: string;
+  /** Guest QR join: signed guest token instead of a Supabase session. */
+  guestToken?: string | null;
 }
 
 const FATAL_ERRORS = new Set([
@@ -110,19 +114,21 @@ const FATAL_ERRORS = new Set([
   "unauthorized",
   "account-required",
   "not-member",
+  "kicked",
 ]);
 
 export function useCfGameRoom({
   roomCode,
   userId,
   displayName,
+  guestToken,
 }: UseCfGameRoomOptions) {
   const { lang } = useLang();
   const langRef = useRef(lang);
   langRef.current = lang;
 
   const [connectionStatus, setConnectionStatus] = useState<ConnectionStatus>(
-    isSupabaseConfigured ? "connecting" : "unconfigured"
+    isSupabaseConfigured || guestToken ? "connecting" : "unconfigured"
   );
   const [snapshot, setSnapshot] = useState<CfSnapshot | null>(null);
   const [remainingMs, setRemainingMs] = useState(0);
@@ -160,19 +166,27 @@ export function useCfGameRoom({
     }
   }, []);
 
+  const guestTokenRef = useRef(guestToken);
+  guestTokenRef.current = guestToken;
+
   const connect = useCallback(() => {
     if (!mountedRef.current || leftRef.current || fatalRef.current) return;
-    const client = getSupabaseClient();
-    if (!client) {
-      setConnectionStatus("unconfigured");
-      return;
-    }
     void (async () => {
-      const { data } = await client.auth.getSession();
-      const token = data.session?.access_token;
-      if (!token) {
-        setErrorMessage(mapRoomError(new Error("Account required"), langRef.current));
-        return;
+      // Guest seat restore: guestToken + seat only — invite expiry or
+      // revoke never affects a guest already inside.
+      let token: string | null = null;
+      if (!guestTokenRef.current) {
+        const client = getSupabaseClient();
+        if (!client) {
+          setConnectionStatus("unconfigured");
+          return;
+        }
+        const { data } = await client.auth.getSession();
+        token = data.session?.access_token ?? null;
+        if (!token) {
+          setErrorMessage(mapRoomError(new Error("Account required"), langRef.current));
+          return;
+        }
       }
       if (!mountedRef.current || leftRef.current || fatalRef.current) return;
 
@@ -181,12 +195,21 @@ export function useCfGameRoom({
 
       ws.onopen = () => {
         ws.send(
-          JSON.stringify({
-            type: "join",
-            token,
-            displayName: displayNameRef.current,
-            bankOrigin: window.location.origin,
-          })
+          JSON.stringify(
+            guestTokenRef.current
+              ? {
+                  type: "join",
+                  guestToken: guestTokenRef.current,
+                  displayName: displayNameRef.current,
+                }
+              : {
+                  type: "join",
+                  token,
+                  displayName: displayNameRef.current,
+                  bankOrigin: window.location.origin,
+                  deviceId: getDeviceId(),
+                }
+          )
         );
         if (pingTimerRef.current) clearInterval(pingTimerRef.current);
         pingTimerRef.current = setInterval(() => {
@@ -239,9 +262,9 @@ export function useCfGameRoom({
             if (hasSnapshotRef.current || code === "room-closed" || code === "room-expired") {
               setRoomClosed(true);
             }
-            setErrorMessage(mapRoomError(new Error(message), langRef.current));
+            setErrorMessage(mapRoomError(new Error(code || message), langRef.current));
           } else {
-            setErrorMessage(mapRoomError(new Error(message), langRef.current));
+            setErrorMessage(mapRoomError(new Error(code || message), langRef.current));
             setLifelineOptimisticRound(null);
             setOptimisticAnswer(null);
           }
@@ -294,8 +317,9 @@ export function useCfGameRoom({
     };
   }, [connect]);
 
-  // تجديد التوكن أثناء الاتصال
+  // تجديد التوكن أثناء الاتصال (الضيف مالوش دورة تجديد)
   useEffect(() => {
+    if (guestToken) return;
     const client = getSupabaseClient();
     if (!client) return;
     const { data } = client.auth.onAuthStateChange((event, session) => {
@@ -304,7 +328,7 @@ export function useCfGameRoom({
       }
     });
     return () => data.subscription.unsubscribe();
-  }, [send]);
+  }, [send, guestToken]);
 
   // عدّاد المرحلة من نهاية الخادم
   useEffect(() => {
@@ -405,6 +429,16 @@ export function useCfGameRoom({
     [send]
   );
 
+  /** Host kick: removal only, no ban — they can rejoin normally. */
+  const kickPlayer = useCallback(
+    (targetUserId: string) => {
+      if (snapshotRef.current?.hostId !== userIdRef.current) return;
+      if (targetUserId === userIdRef.current) return;
+      send({ type: "kick", userId: targetUserId });
+    },
+    [send]
+  );
+
   const leaveRoom = useCallback(async (): Promise<void> => {
     leftRef.current = true;
     send({ type: "leave" });
@@ -470,6 +504,7 @@ export function useCfGameRoom({
         prefersHost: member.role === "host",
         isOnline: member.connectionStatus === "online",
         avatarSeed: member.avatarSeed || null,
+        isGuest: member.isGuest === true,
       }))
       .sort((a, b) => a.joinedAt - b.joinedAt || a.id.localeCompare(b.id));
   }, [snapshot]);
@@ -583,6 +618,7 @@ export function useCfGameRoom({
     submitAnswer,
     useLifeline,
     sendChat,
+    kickPlayer,
     leaveRoom,
   };
 }

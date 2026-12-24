@@ -9,8 +9,10 @@ import {
   Link2,
   LogOut,
   Play,
+  RefreshCw,
   SlidersHorizontal,
   Timer,
+  UserX,
   Users,
   Wifi,
   WifiOff,
@@ -36,6 +38,7 @@ import { PlayerAvatar } from "@/components/PlayerAvatar";
 import { LangToggle } from "@/components/ui/LangToggle";
 import { useAvatarSeeds } from "@/hooks/useAvatarSeeds";
 import { canonicalGameOrigin, inviteUrlFor } from "@/lib/central-auth";
+import { createInviteCf, revokeInviteCf } from "@/lib/cf/roomsCf";
 import { Logo } from "@/components/ui/Logo";
 
 interface LobbyScreenProps {
@@ -49,6 +52,8 @@ interface LobbyScreenProps {
   onUpdateSettings: (partial: Partial<RoomSettings>) => void;
   onStartGame: () => void;
   onLeave: () => void;
+  /** Host kick (removal only, no ban) for any non-host player. */
+  onKickPlayer?: (userId: string) => void;
 }
 
 export function LobbyScreen({
@@ -62,20 +67,70 @@ export function LobbyScreen({
   onUpdateSettings,
   onStartGame,
   onLeave,
+  onKickPlayer,
 }: LobbyScreenProps) {
   const { lang, t } = useLang();
   const [copiedCode, setCopiedCode] = useState(false);
   const [copiedLink, setCopiedLink] = useState(false);
   const [qrDataUrl, setQrDataUrl] = useState("");
   const [inviteUrl, setInviteUrl] = useState("");
+  const [inviteToken, setInviteToken] = useState<string | null>(null);
+  const [inviteRevoked, setInviteRevoked] = useState(false);
   const avatarSeeds = useAvatarSeeds(players.map((player) => player.id));
+
+  // Host: fetch the signed guest invite. The QR and the copy-link button
+  // carry the SAME invite link, so a guest can join from either with no
+  // account. Non-hosts keep the plain account deep link.
+  useEffect(() => {
+    if (!isHost) return;
+    let active = true;
+    void createInviteCf(roomCode)
+      .then((result) => {
+        if (active && result.invite) {
+          setInviteToken(result.invite);
+          setInviteRevoked(false);
+        }
+      })
+      .catch(() => {
+        /* plain link still works for signed-in joins */
+      });
+    return () => {
+      active = false;
+    };
+  }, [isHost, roomCode]);
+
+  const regenerateInvite = async () => {
+    try {
+      const result = await createInviteCf(roomCode, true);
+      if (result.invite) {
+        setInviteToken(result.invite);
+        setInviteRevoked(false);
+      }
+    } catch {
+      /* keep current QR */
+    }
+  };
+
+  const revokeInvite = async () => {
+    try {
+      await revokeInviteCf(roomCode);
+      setInviteToken(null);
+      setInviteRevoked(true);
+    } catch {
+      /* keep current QR */
+    }
+  };
 
   // Room QR code: encodes the invite deep link, generated locally.
   // Preview deployments encode their own origin so scans land back here;
   // production (and its project host) encode the public origin.
   useEffect(() => {
     let active = true;
-    const url = inviteUrlFor(roomCode, canonicalGameOrigin(window.location.origin));
+    const url = inviteUrlFor(
+      roomCode,
+      canonicalGameOrigin(window.location.origin),
+      inviteToken
+    );
     setInviteUrl(url);
     void QRCode.toDataURL(url, { width: 480, margin: 2, errorCorrectionLevel: "M" })
       .then((dataUrl) => {
@@ -87,7 +142,7 @@ export function LobbyScreen({
     return () => {
       active = false;
     };
-  }, [roomCode]);
+  }, [roomCode, inviteToken]);
 
   const selectedCategories = normalizeCategories(
     settings.categories ?? settings.category
@@ -214,6 +269,33 @@ export function LobbyScreen({
             )}
             </button>
             </div>
+            {isHost && (
+              <div className="mt-3 flex flex-wrap items-center justify-center gap-2 sm:justify-start">
+                <button
+                  type="button"
+                  onClick={() => void regenerateInvite()}
+                  className="inline-flex min-h-[40px] cursor-pointer items-center gap-1.5 rounded-xl border border-white/10 bg-white/5 px-3 py-1.5 text-xs font-bold text-slate-200 transition hover:bg-white/10 active:scale-95"
+                >
+                  <RefreshCw className="h-3.5 w-3.5" />
+                  <span>{t("guest.regenerateInvite")}</span>
+                </button>
+                {!inviteRevoked && inviteToken && (
+                  <button
+                    type="button"
+                    onClick={() => void revokeInvite()}
+                    className="inline-flex min-h-[40px] cursor-pointer items-center gap-1.5 rounded-xl border border-rose-400/25 bg-rose-500/10 px-3 py-1.5 text-xs font-bold text-rose-200 transition hover:bg-rose-500/20 active:scale-95"
+                  >
+                    <UserX className="h-3.5 w-3.5" />
+                    <span>{t("guest.revokeInvite")}</span>
+                  </button>
+                )}
+                {inviteRevoked && (
+                  <span className="text-xs font-semibold text-rose-300">
+                    {t("guest.inviteRevoked")}
+                  </span>
+                )}
+              </div>
+            )}
           </div>
 
           {qrDataUrl && (
@@ -286,6 +368,11 @@ export function LobbyScreen({
                           {t("common.you")}
                         </span>
                       )}
+                      {player.isGuest && (
+                        <span className="shrink-0 rounded-md bg-amber-500/25 px-1.5 py-0.5 text-[10px] font-bold text-amber-200">
+                          {t("guest.badge")}
+                        </span>
+                      )}
                     </div>
                     {isPlayerHost && (
                       <div className="mt-0.5 flex items-center gap-1 text-[11px] font-semibold text-amber-300">
@@ -299,6 +386,18 @@ export function LobbyScreen({
                       </div>
                     )}
                   </div>
+                  {isHost && !isMe && !isPlayerHost && onKickPlayer && (
+                    <button
+                      type="button"
+                      onClick={() => onKickPlayer(player.id)}
+                      title={t("guest.kick")}
+                      aria-label={`${t("guest.kick")} ${player.name}`}
+                      className="inline-flex min-h-[36px] shrink-0 cursor-pointer items-center gap-1 rounded-lg border border-rose-400/25 bg-rose-500/10 px-2 py-1 text-[11px] font-bold text-rose-200 transition hover:bg-rose-500/20 active:scale-95"
+                    >
+                      <UserX className="h-3.5 w-3.5" />
+                      <span>{t("guest.kick")}</span>
+                    </button>
+                  )}
                   <span
                     className={`h-2.5 w-2.5 shrink-0 rounded-full ${
                       isOnline

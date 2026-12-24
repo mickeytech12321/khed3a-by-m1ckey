@@ -92,3 +92,84 @@ export async function joinRoomCf(
     realtimeEpoch: 0,
   };
 }
+
+export interface InviteResult {
+  invite: string;
+  expiresAt: number;
+  roomExpiresAt: number;
+  maxJoins: number;
+  joinsUsed: number;
+}
+
+export interface GuestJoinResult {
+  guestId: string;
+  guestToken: string;
+  displayName: string;
+  avatarSeed: string;
+}
+
+/** Host-only signed guest invite for the QR + copy-link (same link).
+ * Reuses the current invite unless regenerate is set; regenerating or
+ * revoking invalidates every previously shared QR immediately. */
+export async function createInviteCf(
+  code: string,
+  regenerate = false
+): Promise<InviteResult> {
+  const token = await accessToken();
+  const normalized = normalizeRoomCode(code);
+  const data = await workerJson(`/rooms/${normalized}/invite`, {
+    method: "POST",
+    headers: {
+      Authorization: `Bearer ${token}`,
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({ regenerate }),
+  });
+  return {
+    invite: String(data.invite ?? ""),
+    expiresAt: Number(data.expiresAt ?? 0),
+    roomExpiresAt: Number(data.roomExpiresAt ?? 0),
+    maxJoins: Number(data.maxJoins ?? 0),
+    joinsUsed: Number(data.joinsUsed ?? 0),
+  };
+}
+
+export async function revokeInviteCf(code: string): Promise<void> {
+  const token = await accessToken();
+  const normalized = normalizeRoomCode(code);
+  await workerJson(`/rooms/${normalized}/invite/revoke`, {
+    method: "POST",
+    headers: {
+      Authorization: `Bearer ${token}`,
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({}),
+  });
+}
+
+/** Guest join: signed invite + name/avatar + Turnstile, no account.
+ * Errors carry the worker error code (invite-revoked, captcha-failed,
+ * kicked, ...) for mapRoomError. */
+export async function guestJoinCf(
+  code: string,
+  input: {
+    invite: string;
+    name: string;
+    avatarSeed: string;
+    turnstileToken: string;
+    deviceId: string;
+  }
+): Promise<GuestJoinResult> {
+  const normalized = normalizeRoomCode(code);
+  const data = await workerJson(`/rooms/${normalized}/guest-join`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(input),
+  });
+  return {
+    guestId: String(data.guestId ?? ""),
+    guestToken: String(data.guestToken ?? ""),
+    displayName: String(data.displayName ?? input.name),
+    avatarSeed: String(data.avatarSeed ?? input.avatarSeed),
+  };
+}

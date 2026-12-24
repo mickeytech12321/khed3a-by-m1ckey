@@ -23,7 +23,23 @@ cd cloudflare/khed3a-rooms
 wrangler deploy
 wrangler secret put SUPABASE_SERVICE_KEY
 wrangler secret put BANK_SECRET   # same value as the app's KHED3A_BANK_SECRET
+wrangler secret put TURNSTILE_SECRET_KEY   # guest QR join verification
 ```
 
 The web app uses this backend only when `NEXT_PUBLIC_KHED3A_TRANSPORT=cloudflare`
 (default is the Supabase `khed3a_*` path, kept intact as fallback).
+
+## Guest QR join
+
+The host's QR and copy-link carry the same signed invite
+(`/room/{CODE}?join={CODE}&invite=TOKEN`). A guest joins with name +
+avatar only — no account, no sign-in redirect — behind server-side
+Turnstile verification and per-IP/per-room rate limits. The invite
+lives as long as the room does (no separate invite clock; token `exp`
+is 24h hygiene only): guest-join validity is room alive + invite
+current/not revoked + join limit (12). Host regenerate/revoke
+invalidates old QRs immediately, but never kicks a guest already
+inside; guest reconnect (signed guest token + seat) works while the
+room is alive. Guests never become host and are filtered out of the
+match write-back (no profile row). Host kick is removal only — no
+room ban; a kicked player can rejoin normally.

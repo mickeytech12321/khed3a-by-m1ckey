@@ -110,6 +110,8 @@ export interface PresencePlayer {
   isOnline?: boolean;
   /** صورة البروفايل الموحدة (profiles.avatar_seed) وقت الدخول */
   avatarSeed?: string | null;
+  /** ضيف دخل بالـ QR من غير حساب */
+  isGuest?: boolean;
 }
 
 export interface RoomSettings {

@@ -239,6 +239,44 @@ function errorMessageOf(err: unknown): string {
 export function mapRoomError(err: unknown, lang: Lang = "ar"): string {
   const message = errorMessageOf(err);
 
+  // Worker error codes (guest join / kick / invite).
+  if (message === "kicked" || message === "banned" || message === "guest-banned") {
+    return translate(lang, "error.room.banned");
+  }
+  if (message === "invite-invalid") {
+    return translate(lang, "error.room.inviteInvalid");
+  }
+  if (message === "invite-revoked") {
+    return translate(lang, "error.room.inviteRevoked");
+  }
+  if (message === "invite-expired") {
+    return translate(lang, "error.room.inviteExpired");
+  }
+  if (message === "captcha-failed") {
+    return translate(lang, "error.room.captchaFailed");
+  }
+  if (message === "name-invalid") {
+    return translate(lang, "error.room.nameInvalid");
+  }
+  if (message === "name-blocked") {
+    return translate(lang, "error.room.nameBlocked");
+  }
+  if (message === "rate-limited") {
+    return translate(lang, "error.room.rateLimited");
+  }
+  if (message === "room-not-found") {
+    return translate(lang, "error.room.notFound");
+  }
+  if (message === "room-full") {
+    return translate(lang, "error.room.full");
+  }
+  if (message === "room-expired") {
+    return translate(lang, "error.room.expired");
+  }
+  if (message === "room-closed") {
+    return translate(lang, "error.room.closed");
+  }
+
   if (message.includes("Room not found")) {
     return translate(lang, "error.room.notFound");
   }

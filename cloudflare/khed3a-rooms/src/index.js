@@ -54,6 +54,23 @@ const BANK_CACHE_TTL_MS = 6 * 60 * 60 * 1000
 const QUESTION_TIME_OPTIONS = [10, 15, 20, 30]
 const ROUND_OPTIONS = [5, 10, 15]
 const FALLBACK_CATEGORIES = ['all', 'logic', 'pattern', 'detective', 'emoji']
+// Guest QR join: the host's QR carries a signed invite; a guest joins with
+// name + avatar only (no account), behind Turnstile + rate limits. The
+// invite lives as long as the room does — there is no separate invite
+// clock. Token payloads carry a generous 24h exp purely as hygiene;
+// guest-join validity is room alive + invite current/not revoked +
+// join limit. Expiry/revoke never kicks a guest already inside, and
+// guest reconnect (guestToken + seat) works while the room is alive.
+const INVITE_MAX_JOINS = 12
+const INVITE_TOKEN_TTL_MS = 24 * 60 * 60 * 1000
+const GUEST_TOKEN_TTL_MS = 24 * 60 * 60 * 1000
+const GUEST_SEAT_CLAIM_MS = 2 * 60 * 1000
+const GUEST_JOIN_WINDOW_MS = 10 * 60 * 1000
+const GUEST_JOIN_MAX_ATTEMPTS = 10
+const GUEST_AVATAR_SEEDS = new Set([
+  'portrait-1', 'portrait-2', 'portrait-3', 'portrait-4', 'portrait-5', 'portrait-6',
+  'cobalt', 'violet', 'lime', 'amber',
+])
 
 // ---------------------------------------------------------------- utilities
 
@@ -133,6 +150,122 @@ function pickTwoWrongOptionIndices(riddle, seed) {
 function cleanDisplayName(raw, fallback) {
   const name = typeof raw === 'string' ? raw.trim() : ''
   return (name || fallback || 'لاعب').slice(0, 20)
+}
+
+// ------------------------------------------------------------ guest join
+
+// Reserved names are role impersonation only (Mickey's call): players may
+// call themselves mickey / M1ckey / ميكي, but not admin/host/etc.
+const GUEST_RESERVED_NAME_BLOCKLIST = [
+  'admin', 'administrator', 'host', 'system', 'support', 'moderator',
+]
+const GUEST_RESERVED_NAME_BLOCKLIST_AR = [
+  'ادمن', 'أدمن', 'الادمن', 'الأدمن', 'مسؤول', 'المسؤول',
+  'هوست', 'الهوست', 'مضيف', 'المضيف',
+  'سيستم', 'نظام', 'النظام',
+  'دعم', 'الدعم',
+  'مشرف', 'المشرف',
+]
+const GUEST_NAME_PROFANITY_BLOCKLIST = [
+  'fuck', 'shit', 'bitch', 'porn', 'sex', 'كس', 'طيز', 'شرموط', 'قحبة',
+  'منيوك', 'عرص', 'خول', 'نيك',
+]
+
+function isReservedGuestName(name) {
+  const folded = name.toLowerCase().replace(/[\s._-]+/g, '')
+  if (GUEST_RESERVED_NAME_BLOCKLIST.some((word) => folded === word)) return true
+  // Token match (admin, admin123) so ordinary names like "ghost" pass.
+  const tokens = name.toLowerCase().split(/[^a-z0-9\u0600-\u06ff]+/).filter(Boolean)
+  return tokens.some((token) =>
+    GUEST_RESERVED_NAME_BLOCKLIST.some(
+      (word) => token === word || new RegExp(`^${word}\\d+$`).test(token),
+    ) || GUEST_RESERVED_NAME_BLOCKLIST_AR.includes(token),
+  )
+}
+
+/** Guest name: 2–20 visible chars, no control/bidi tricks, small blocklist. */
+function sanitizeGuestName(raw) {
+  if (typeof raw !== 'string') return { error: 'name-invalid' }
+  const name = raw
+    .replace(/[\u0000-\u001f\u007f\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g, '')
+    .replace(/\s+/g, ' ')
+    .trim()
+  if (name.length < 2 || name.length > 20) return { error: 'name-invalid' }
+  const folded = name.toLowerCase().replace(/[\s._-]+/g, '')
+  if (
+    isReservedGuestName(name) ||
+    GUEST_NAME_PROFANITY_BLOCKLIST.some((word) => folded.includes(word.replace(/[\s._-]+/g, '')))
+  ) {
+    return { error: 'name-blocked' }
+  }
+  return { name }
+}
+
+function bytesToB64url(bytes) {
+  let bin = ''
+  for (const b of bytes) bin += String.fromCharCode(b)
+  return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')
+}
+
+async function guestSigningKey(env) {
+  const material = await crypto.subtle.digest(
+    'SHA-256',
+    new TextEncoder().encode(`m1ckey-guest-invite-v1:${env.SUPABASE_SERVICE_KEY || ''}`),
+  )
+  return crypto.subtle.importKey('raw', material, { name: 'HMAC', hash: 'SHA-256' }, false, ['sign', 'verify'])
+}
+
+/** Signed token: base64url(JSON payload) + '.' + base64url(HMAC-SHA256). */
+async function signGuestPayload(env, payload) {
+  const body = bytesToB64url(new TextEncoder().encode(JSON.stringify(payload)))
+  const key = await guestSigningKey(env)
+  const sig = await crypto.subtle.sign('HMAC', key, new TextEncoder().encode(body))
+  return `${body}.${bytesToB64url(new Uint8Array(sig))}`
+}
+
+async function verifyGuestPayload(env, token) {
+  try {
+    if (typeof token !== 'string' || token.length > 2048) return null
+    const [body, sig, extra] = token.split('.')
+    if (!body || !sig || extra) return null
+    const key = await guestSigningKey(env)
+    const ok = await crypto.subtle.verify(
+      'HMAC', key, b64urlToBytes(sig), new TextEncoder().encode(body),
+    )
+    if (!ok) return null
+    const payload = JSON.parse(new TextDecoder().decode(b64urlToBytes(body)))
+    if (!payload || payload.v !== 1) return null
+    // exp is token hygiene only (24h); room/invite state governs validity.
+    if (typeof payload.exp !== 'number' || payload.exp * 1000 <= Date.now()) return null
+    return payload
+  } catch {
+    return null
+  }
+}
+
+async function sha256Hex(value) {
+  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(String(value || '')))
+  return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, '0')).join('')
+}
+
+/** Server-side Turnstile check. Fails closed when the secret is missing. */
+async function verifyTurnstile(env, token, ip) {
+  if (!env.TURNSTILE_SECRET_KEY || typeof token !== 'string' || !token) return false
+  try {
+    const form = new FormData()
+    form.set('secret', env.TURNSTILE_SECRET_KEY)
+    form.set('response', token)
+    if (ip) form.set('remoteip', ip)
+    const res = await fetch('https://challenges.cloudflare.com/turnstile/v0/siteverify', {
+      method: 'POST',
+      body: form,
+    })
+    if (!res.ok) return false
+    const data = await res.json()
+    return data?.success === true
+  } catch {
+    return false
+  }
 }
 
 function allowedBankOrigin(origin) {
@@ -319,6 +452,43 @@ export default {
       return jsonResponse(request, data, res.status)
     }
 
+    const inviteMatch = url.pathname.match(/^\/rooms\/([A-Za-z2-9]{6})\/invite(\/revoke)?$/)
+    if (inviteMatch && request.method === 'POST') {
+      const auth = request.headers.get('Authorization') || ''
+      const token = auth.startsWith('Bearer ') ? auth.slice(7) : ''
+      const claims = await verifySupabaseJwt(env, token)
+      if (!claims) return jsonResponse(request, { error: 'unauthorized' }, 401)
+      const code = inviteMatch[1].toUpperCase()
+      let body = {}
+      try { body = await request.json() } catch { /* empty body */ }
+      const stub = env.KHED3A_ROOMS.get(env.KHED3A_ROOMS.idFromName(`khed3a:${code}`))
+      const res = await stub.fetch('https://do/invite', {
+        method: 'POST',
+        body: JSON.stringify({
+          userId: claims.sub,
+          action: inviteMatch[2] ? 'revoke' : 'create',
+          regenerate: body.regenerate === true,
+        }),
+      })
+      const data = await res.json().catch(() => ({ error: 'room-not-found' }))
+      return jsonResponse(request, data, res.status)
+    }
+
+    const guestJoinMatch = url.pathname.match(/^\/rooms\/([A-Za-z2-9]{6})\/guest-join$/)
+    if (guestJoinMatch && request.method === 'POST') {
+      const code = guestJoinMatch[1].toUpperCase()
+      let body = {}
+      try { body = await request.json() } catch { /* invalid body */ }
+      const stub = env.KHED3A_ROOMS.get(env.KHED3A_ROOMS.idFromName(`khed3a:${code}`))
+      const res = await stub.fetch('https://do/guest-join', {
+        method: 'POST',
+        headers: { 'x-client-ip': request.headers.get('CF-Connecting-IP') || '' },
+        body: JSON.stringify(body),
+      })
+      const data = await res.json().catch(() => ({ error: 'room-not-found' }))
+      return jsonResponse(request, data, res.status)
+    }
+
     const wsMatch = url.pathname.match(/^\/rooms\/([A-Za-z2-9]{6})\/ws$/)
     if (wsMatch) {
       const code = wsMatch[1].toUpperCase()
@@ -383,6 +553,9 @@ export class Khed3aRoom {
         lifelineUsedBy: [],
         lifelineRoundBy: {}, // userId -> roundIndex where the lifeline was spent
         match: null,
+        invite: null, // {iid, exp, maxJoins, joinsUsed, revoked}
+        bans: { ids: [], ips: [], devices: [] },
+        guestIds: [], // every guest seat ever issued (write-back filter)
         version: 0,
         updatedAt: now,
       }
@@ -417,16 +590,197 @@ export class Khed3aRoom {
       })
     }
 
+    if (url.pathname === '/invite' && request.method === 'POST') {
+      return this.handleInviteRequest(request)
+    }
+
+    if (url.pathname === '/guest-join' && request.method === 'POST') {
+      return this.handleGuestJoinRequest(request)
+    }
+
     if (request.headers.get('Upgrade') === 'websocket') {
       const pair = new WebSocketPair()
       const [client, server] = Object.values(pair)
       this.ctx.acceptWebSocket(server)
-      server.serializeAttachment({ userId: null, connectedAt: Date.now(), msgWindow: [] })
+      server.serializeAttachment({
+        userId: null,
+        connectedAt: Date.now(),
+        msgWindow: [],
+        ip: request.headers.get('CF-Connecting-IP') || '',
+      })
       await this.scheduleAlarm()
       return new Response(null, { status: 101, webSocket: client })
     }
 
     return new Response('not found', { status: 404 })
+  }
+
+  // ---------------------------------------------------------- guest join
+
+  /** Rooms created before guest join lack these fields. */
+  ensureGuestState() {
+    const s = this.state
+    if (!s) return
+    if (!('invite' in s)) s.invite = null
+    if (!s.bans) s.bans = { ids: [], ips: [], devices: [] }
+    if (!Array.isArray(s.guestIds)) s.guestIds = []
+  }
+
+  guestJoinRateLimited(key) {
+    const now = Date.now()
+    if (!this.guestAttempts) this.guestAttempts = new Map()
+    const hits = (this.guestAttempts.get(key) || []).filter((t) => now - t < GUEST_JOIN_WINDOW_MS)
+    hits.push(now)
+    this.guestAttempts.set(key, hits)
+    if (this.guestAttempts.size > 5000) this.guestAttempts.clear()
+    return hits.length > GUEST_JOIN_MAX_ATTEMPTS
+  }
+
+  /** Free guest seats whose owner never connected within the claim window. */
+  pruneStaleGuestSeats() {
+    const s = this.state
+    const online = this.onlineUserIds()
+    const now = Date.now()
+    for (const [id, member] of Object.entries(s.members)) {
+      if (
+        member.isGuest &&
+        member.guestClaimAt &&
+        now - member.guestClaimAt > GUEST_SEAT_CLAIM_MS &&
+        !online.has(id)
+      ) {
+        delete s.members[id]
+        delete s.playerNames[id]
+        if (!s.match?.answers?.[id]) delete s.scores[id]
+      }
+    }
+  }
+
+  async handleInviteRequest(request) {
+    const s = await this.load()
+    if (!s || s.status === 'closed') return Response.json({ error: 'room-not-found' }, { status: 404 })
+    this.ensureGuestState()
+    if (s.status === 'expired' || s.expiresAt <= Date.now()) {
+      return Response.json({ error: 'room-expired' }, { status: 410 })
+    }
+    const body = await request.json().catch(() => ({}))
+    if (s.hostId !== body.userId) return Response.json({ error: 'host-only' }, { status: 403 })
+    if (body.action === 'revoke') {
+      if (s.invite) s.invite.revoked = true
+      await this.save()
+      return Response.json({ ok: true, revoked: true })
+    }
+    // Reuse the current invite unless regenerating, so reopening the
+    // lobby (or a promoted host) shows the same QR. Regenerate/revoke
+    // invalidates every previously shared QR immediately.
+    if (!s.invite || s.invite.revoked || body.regenerate === true) {
+      s.invite = {
+        iid: crypto.randomUUID(),
+        exp: Date.now() + INVITE_TOKEN_TTL_MS,
+        maxJoins: INVITE_MAX_JOINS,
+        joinsUsed: 0,
+        revoked: false,
+      }
+      await this.save()
+    }
+    const invite = await signGuestPayload(this.env, {
+      v: 1,
+      code: s.code,
+      iid: s.invite.iid,
+      exp: Math.floor(s.invite.exp / 1000),
+    })
+    return Response.json({
+      invite,
+      expiresAt: s.invite.exp,
+      roomExpiresAt: s.expiresAt,
+      maxJoins: s.invite.maxJoins,
+      joinsUsed: s.invite.joinsUsed,
+    })
+  }
+
+  async handleGuestJoinRequest(request) {
+    const s = await this.load()
+    if (!s || s.status === 'closed') return Response.json({ error: 'room-not-found' }, { status: 404 })
+    this.ensureGuestState()
+    const body = await request.json().catch(() => ({}))
+    const ip = request.headers.get('x-client-ip') || ''
+    const ipHash = ip ? await sha256Hex(`ip:${ip}`) : ''
+    if (
+      this.guestJoinRateLimited(`room:${s.code}`) ||
+      (ipHash && this.guestJoinRateLimited(`ip:${ipHash}`))
+    ) {
+      return Response.json({ error: 'rate-limited' }, { status: 429 })
+    }
+    if (s.status === 'expired' || s.expiresAt <= Date.now()) {
+      return Response.json({ error: 'room-expired' }, { status: 410 })
+    }
+    // Invite validity = room alive (checked above) + current iid +
+    // not revoked + joins left. No separate invite clock: the token
+    // exp is 24h hygiene only, so an active room's QR keeps working.
+    const invitePayload = await verifyGuestPayload(this.env, body.invite)
+    if (!invitePayload || invitePayload.code !== s.code || !s.invite) {
+      return Response.json({ error: 'invite-invalid' }, { status: 403 })
+    }
+    if (s.invite.revoked || invitePayload.iid !== s.invite.iid) {
+      return Response.json({ error: 'invite-revoked' }, { status: 403 })
+    }
+    if (s.invite.joinsUsed >= s.invite.maxJoins) {
+      return Response.json({ error: 'invite-expired' }, { status: 403 })
+    }
+    const nameCheck = sanitizeGuestName(body.name)
+    if (nameCheck.error) return Response.json({ error: nameCheck.error }, { status: 400 })
+    const avatarSeed = GUEST_AVATAR_SEEDS.has(body.avatarSeed) ? body.avatarSeed : 'portrait-1'
+    this.pruneStaleGuestSeats()
+    if (Object.keys(s.members).length >= MAX_PLAYERS) {
+      return Response.json({ error: 'room-full' }, { status: 409 })
+    }
+    // Turnstile last: its token is single-use, so cheap rejections above
+    // must not burn it.
+    if (!(await verifyTurnstile(this.env, body.turnstileToken, ip))) {
+      return Response.json({ error: 'captcha-failed' }, { status: 403 })
+    }
+    // Duplicate names get a suffix instead of an error (hangout flow).
+    const taken = new Set(Object.values(s.members).map((m) => m.displayName.toLowerCase()))
+    let displayName = nameCheck.name
+    for (let n = 2; taken.has(displayName.toLowerCase()); n++) {
+      const suffix = ` (${n})`
+      displayName = `${nameCheck.name.slice(0, 20 - suffix.length)}${suffix}`
+    }
+    const guestId = `guest:${crypto.randomUUID()}`
+    const now = Date.now()
+    s.members[guestId] = {
+      role: 'guest',
+      isGuest: true,
+      displayName,
+      avatarSeed,
+      joinedAt: now,
+      guestClaimAt: now,
+    }
+    s.playerNames[guestId] = displayName
+    if (s.status !== 'lobby' && !(guestId in s.scores)) s.scores[guestId] = 0
+    s.guestIds.push(guestId)
+    s.invite.joinsUsed += 1
+    const guestToken = await signGuestPayload(this.env, {
+      v: 1,
+      code: s.code,
+      gid: guestId,
+      exp: Math.floor((now + GUEST_TOKEN_TTL_MS) / 1000),
+    })
+    await this.publish()
+    return Response.json({ guestId, guestToken, displayName, avatarSeed }, { status: 201 })
+  }
+
+  async closeRoom(reason) {
+    const s = this.state
+    if (!s || ['closed', 'expired'].includes(s.status)) return
+    s.status = 'closed'
+    s.closedAt = Date.now()
+    s.hostDisconnectedAt = null
+    await this.save()
+    for (const ws of this.ctx.getWebSockets()) {
+      this.send(ws, { type: 'room-closed', protocolVersion: PROTOCOL_VERSION, reason })
+      try { ws.close(1000, reason) } catch { /* gone */ }
+    }
+    await this.scheduleAlarm()
   }
 
   // -------------------------------------------------------------- bank
@@ -510,6 +864,7 @@ export class Khed3aRoom {
         connectionStatus: online.has(userId) ? 'online' : 'offline',
         joinedAt: m.joinedAt,
         avatarSeed: m.avatarSeed,
+        isGuest: m.isGuest === true,
       }))
   }
 
@@ -795,7 +1150,15 @@ export class Khed3aRoom {
         stats.set(a.user_id, st)
       }
     }
-    const players = this.leaderboardRows().map((row) => ({
+    // Guests have no profile row: khed3a_match_players.user_id is a uuid
+    // FK to profiles and the RPC rejects the whole payload if any player
+    // lacks one. Filter guests out of the write-back (they stay in the
+    // in-room leaderboard); guestIds also covers guests who already left.
+    this.ensureGuestState()
+    const guestIdSet = new Set(s.guestIds)
+    const players = this.leaderboardRows()
+      .filter((row) => !guestIdSet.has(row.user_id) && !s.members[row.user_id]?.isGuest)
+      .map((row) => ({
       user_id: row.user_id,
       display_name: row.display_name,
       score: row.score,
@@ -841,9 +1204,11 @@ export class Khed3aRoom {
 
   promoteHost(excludeUserId) {
     const s = this.state
+    this.ensureGuestState()
     const online = this.onlineUserIds()
     const candidates = Object.entries(s.members)
-      .filter(([id]) => id !== excludeUserId)
+      // Guests never host.
+      .filter(([id, m]) => id !== excludeUserId && !m.isGuest)
       .sort((a, b) => {
         const aOnline = online.has(a[0]) ? 0 : 1
         const bOnline = online.has(b[0]) ? 0 : 1
@@ -899,8 +1264,9 @@ export class Khed3aRoom {
         if (promoted) {
           await this.publish()
         } else {
-          s.hostDisconnectedAt = null
-          await this.save()
+          // Only guests (or nobody) left: a guest never becomes host.
+          await this.closeRoom('host-left')
+          return
         }
       } else {
         s.hostDisconnectedAt = null
@@ -966,6 +1332,7 @@ export class Khed3aRoom {
         this.send(ws, { type: 'pong', protocolVersion: PROTOCOL_VERSION, serverNow: Date.now() })
         return
       case 'reauth': {
+        if (att.isGuest) return // guest token has no refresh cycle
         const claims = await verifySupabaseJwt(this.env, msg.token)
         if (!claims || claims.sub !== userId) {
           this.sendError(ws, 'unauthorized', 'Account required')
@@ -979,10 +1346,52 @@ export class Khed3aRoom {
       case 'submit-answer': return this.handleSubmitAnswer(ws, userId, msg)
       case 'use-lifeline': return this.handleUseLifeline(ws, userId, msg)
       case 'chat': return this.handleChat(ws, userId, msg)
+      case 'kick': return this.handleKick(ws, userId, msg)
       case 'leave': return this.handleLeave(ws, userId)
       default:
         return
     }
+  }
+
+  /** Guest seat restore: guestToken + seat only. Invite expiry or
+   * revoke never affects a guest already inside (Mickey's rule). */
+  async handleGuestWsJoin(ws, msg) {
+    const s = this.state
+    const fail = (code, message) => {
+      this.sendError(ws, code, message)
+      try { ws.close(1008, code) } catch { /* gone */ }
+    }
+    if (s.status === 'expired' || s.expiresAt <= Date.now()) {
+      return fail('room-expired', 'Room invitation has expired')
+    }
+    const payload = await verifyGuestPayload(this.env, msg.guestToken)
+    const guestId = payload?.gid
+    if (!payload || payload.code !== s.code || typeof guestId !== 'string') {
+      return fail('unauthorized', 'Guest session invalid')
+    }
+    const member = s.members[guestId]
+    if (!member?.isGuest) return fail('unauthorized', 'Guest session invalid')
+    member.guestClaimAt = null
+    for (const other of this.ctx.getWebSockets()) {
+      if (other !== ws && other.deserializeAttachment()?.userId === guestId) {
+        try { other.close(1000, 'replaced') } catch { /* gone */ }
+      }
+    }
+    const att = ws.deserializeAttachment() || {}
+    ws.serializeAttachment({
+      userId: guestId,
+      isGuest: true,
+      connectedAt: Date.now(),
+      msgWindow: [],
+      ip: att.ip || '',
+    })
+    this.send(ws, {
+      type: 'joined',
+      protocolVersion: PROTOCOL_VERSION,
+      you: { userId: guestId, role: member.role, isGuest: true },
+      rejoined: true,
+    })
+    await this.publish()
   }
 
   async handleJoin(ws, msg) {
@@ -991,6 +1400,10 @@ export class Khed3aRoom {
       this.sendError(ws, 'room-not-found', 'Room not found')
       try { ws.close(1008, 'room-not-found') } catch { /* gone */ }
       return
+    }
+    this.ensureGuestState()
+    if (typeof msg.guestToken === 'string' && msg.guestToken) {
+      return this.handleGuestWsJoin(ws, msg)
     }
     const claims = await verifySupabaseJwt(this.env, msg.token)
     if (!claims) {
@@ -1031,6 +1444,7 @@ export class Khed3aRoom {
       existing.displayName = displayName
       s.playerNames[userId] = displayName
     }
+    const joinAtt = ws.deserializeAttachment() || {}
     const bankOrigin = allowedBankOrigin(msg.bankOrigin)
     if (bankOrigin && bankOrigin !== s.bankOrigin) {
       s.bankOrigin = bankOrigin
@@ -1042,7 +1456,7 @@ export class Khed3aRoom {
         try { other.close(1000, 'replaced') } catch { /* gone */ }
       }
     }
-    ws.serializeAttachment({ userId, connectedAt: Date.now(), msgWindow: [] })
+    ws.serializeAttachment({ userId, connectedAt: Date.now(), msgWindow: [], ip: joinAtt.ip || '' })
     this.touchHostActivity(userId)
     this.send(ws, {
       type: 'joined',
@@ -1215,7 +1629,40 @@ export class Khed3aRoom {
       await this.scheduleAlarm()
       return
     }
-    if (wasHost) this.promoteHost(userId)
+    if (wasHost && !this.promoteHost(userId)) {
+      // Only guests remain — close instead of promoting a guest.
+      await this.closeRoom('host-left')
+      return
+    }
+    this.maybeEarlyReveal()
+    await this.publish()
+  }
+
+  /** Host kick: any non-host player, account or guest. Removal only —
+   * no room ban (Mickey's call): a kicked player can rejoin normally
+   * (guest via the invite again; the old guestToken dies with the seat)
+   * and the host can kick again. Abuse controls are the join rate
+   * limits + invite revoke/regenerate. Host cannot kick themselves. */
+  async handleKick(ws, userId, msg) {
+    const s = this.state
+    this.ensureGuestState()
+    if (s.hostId !== userId) {
+      this.sendError(ws, 'host-only', 'Only the host can kick players')
+      return
+    }
+    const targetId = typeof msg.userId === 'string' ? msg.userId : ''
+    if (!targetId || targetId === userId || targetId === s.hostId) return
+    const target = s.members[targetId]
+    if (!target) return
+    delete s.members[targetId]
+    delete s.playerNames[targetId]
+    if (!s.match?.answers?.[targetId]) delete s.scores[targetId]
+    for (const socket of this.ctx.getWebSockets()) {
+      if (socket.deserializeAttachment()?.userId === targetId) {
+        this.sendError(socket, 'kicked', 'الهوست طردك من الروم')
+        try { socket.close(1008, 'kicked') } catch { /* gone */ }
+      }
+    }
     this.maybeEarlyReveal()
     await this.publish()
   }

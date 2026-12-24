@@ -158,13 +158,25 @@ export function isValidRoomCode(value: string): boolean {
   return /^[A-HJ-NP-Z2-9]{6}$/.test(value);
 }
 
-/** The deep link encoded in the room QR code / invite link. */
-export function inviteUrlFor(code: string, origin?: string): string {
+/**
+ * The deep link encoded in the room QR code AND the copy-link button —
+ * the same signed guest invite link in both. Without `inviteToken` it is
+ * the plain account deep link (signed-in join by code, as before); with
+ * it, a signed-out guest can join with name + avatar, no account.
+ */
+export function inviteUrlFor(
+  code: string,
+  origin?: string,
+  inviteToken?: string | null
+): string {
   const base =
     origin ||
     (typeof window !== "undefined" ? window.location.origin : GAME_PUBLIC_ORIGIN);
   const normalized = normalizeInviteCode(code);
-  return `${base}/room/${encodeURIComponent(normalized)}?join=${encodeURIComponent(normalized)}`;
+  const url = `${base}/room/${encodeURIComponent(normalized)}?join=${encodeURIComponent(normalized)}`;
+  return inviteToken
+    ? `${url}&invite=${encodeURIComponent(inviteToken)}`
+    : url;
 }
 
 const PENDING_JOIN_KEY = "khed3a-pending-join";
