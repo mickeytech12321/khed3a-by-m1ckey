@@ -45,7 +45,6 @@ const TOMBSTONE_MS = 60 * 60 * 1000
 const AUTH_DEADLINE_MS = 10000
 const MAX_MSGS_PER_MIN = 240
 const CHAT_MAX_LENGTH = 300
-const CHAT_HISTORY = 50
 const CHAT_MIN_INTERVAL_MS = 700
 const WRITEBACK_MAX_TRIES = 12
 const REVEAL_DURATION_MS = 4000
@@ -383,7 +382,6 @@ export class Khed3aRoom {
         playerNames: { [body.hostId]: body.displayName || 'لاعب' },
         lifelineUsedBy: [],
         lifelineRoundBy: {}, // userId -> roundIndex where the lifeline was spent
-        chat: [], // last CHAT_HISTORY room chat messages
         match: null,
         version: 0,
         updatedAt: now,
@@ -592,7 +590,6 @@ export class Khed3aRoom {
       scores: s.scores,
       playerNames: s.playerNames,
       lifelineUsedBy: s.lifelineUsedBy,
-      chat: Array.isArray(s.chat) ? s.chat : [],
       bankVersion: s.bank?.version || null,
       bankStale: s.bankStale === true,
       match: matchView,
@@ -1170,7 +1167,10 @@ export class Khed3aRoom {
     await this.publish()
   }
 
-  async handleChat(ws, userId, msg) {
+  // Ephemeral session chat (Mickey's call): relayed live to the room's
+  // sockets and never stored — no state write, no snapshot, no history
+  // for late joiners. Clients keep messages in memory while they play.
+  handleChat(ws, userId, msg) {
     const s = this.state
     const text = (typeof msg.text === 'string' ? msg.text : '')
       .replace(/[\u0000-\u001f\u007f]/g, ' ')
@@ -1178,21 +1178,28 @@ export class Khed3aRoom {
       .trim()
       .slice(0, CHAT_MAX_LENGTH)
     if (!text) return
-    if (!Array.isArray(s.chat)) s.chat = []
     const now = Date.now()
-    const last = s.chat[s.chat.length - 1]
+    if (!this.chatLastByUser) this.chatLastByUser = new Map()
+    const last = this.chatLastByUser.get(userId)
     // Anti-spam: same player too fast, or the exact same text repeated.
-    if (last && last.userId === userId && now - last.at < CHAT_MIN_INTERVAL_MS) return
-    if (last && last.userId === userId && last.text === text && now - last.at < 3000) return
-    s.chat.push({
-      id: crypto.randomUUID(),
-      userId,
-      name: s.members[userId]?.displayName || 'لاعب',
-      text,
-      at: now,
-    })
-    if (s.chat.length > CHAT_HISTORY) s.chat = s.chat.slice(-CHAT_HISTORY)
-    await this.publish()
+    if (last && now - last.at < CHAT_MIN_INTERVAL_MS) return
+    if (last && last.text === text && now - last.at < 3000) return
+    this.chatLastByUser.set(userId, { text, at: now })
+    const event = {
+      type: 'chat-message',
+      protocolVersion: PROTOCOL_VERSION,
+      message: {
+        id: crypto.randomUUID(),
+        userId,
+        name: s.members[userId]?.displayName || 'لاعب',
+        text,
+        at: now,
+      },
+    }
+    for (const socket of this.ctx.getWebSockets()) {
+      const att = socket.deserializeAttachment()
+      if (att?.userId && s.members[att.userId]) this.send(socket, event)
+    }
   }
 
   async handleLeave(ws, userId) {

@@ -69,7 +69,6 @@ interface CfSnapshot {
   scores: Record<string, number>;
   playerNames: Record<string, string>;
   lifelineUsedBy: string[];
-  chat?: ChatMessage[];
   bankVersion: string | null;
   bankStale: boolean;
   match: {
@@ -136,6 +135,8 @@ export function useCfGameRoom({
   const [lifelineOptimisticRound, setLifelineOptimisticRound] = useState<
     number | null
   >(null);
+  // شات الجلسة بس: بييجي لايف ومش بيتسجل في أي حتة
+  const [chatMessages, setChatMessages] = useState<ChatMessage[]>([]);
 
   const wsRef = useRef<WebSocket | null>(null);
   const mountedRef = useRef(true);
@@ -217,6 +218,19 @@ export function useCfGameRoom({
               : null
           );
           if (snap.phase === "lobby") setLifelineOptimisticRound(null);
+        } else if (msg.type === "chat-message") {
+          const message = msg.message as ChatMessage | undefined;
+          if (
+            message &&
+            typeof message.id === "string" &&
+            typeof message.text === "string"
+          ) {
+            setChatMessages((prev) =>
+              prev.some((m) => m.id === message.id)
+                ? prev
+                : [...prev, message].slice(-100)
+            );
+          }
         } else if (msg.type === "error") {
           const code = typeof msg.code === "string" ? msg.code : "";
           const message = typeof msg.message === "string" ? msg.message : "";
@@ -502,11 +516,6 @@ export function useCfGameRoom({
     }
     return [...answered];
   }, [snapshot, optimisticAnswer, userId]);
-
-  const chatMessages = useMemo<ChatMessage[]>(
-    () => (Array.isArray(snapshot?.chat) ? snapshot.chat : []),
-    [snapshot]
-  );
 
   const hasUsedLifeline =
     (snapshot?.lifelineUsedBy.includes(userId) ?? false) ||
