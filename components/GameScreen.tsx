@@ -1,12 +1,15 @@
 "use client";
 
 import {
+  Check,
   CheckCircle2,
   Clock,
+  Hourglass,
   LogOut,
   Sparkles,
   Trophy,
   Users,
+  WifiOff,
   XCircle,
 } from "lucide-react";
 import {
@@ -22,9 +25,12 @@ import {
   optionLetters,
   type GamePhase,
   type PlayerAnswer,
+  type PresencePlayer,
 } from "@/lib/game";
 import { useLang } from "@/lib/i18n";
 import { LangToggle } from "@/components/ui/LangToggle";
+import { PlayerAvatar } from "@/components/PlayerAvatar";
+import { useAvatarSeeds } from "@/hooks/useAvatarSeeds";
 
 interface GameScreenProps {
   phase: GamePhase;
@@ -38,6 +44,10 @@ interface GameScreenProps {
   myAnswer: PlayerAnswer | null;
   answeredCount: number;
   totalPlayers: number;
+  /** اللاعبون وحالة إجابتهم في الجولة الحالية */
+  players: PresencePlayer[];
+  answeredPlayerIds: string[];
+  myId: string;
   hasUsedLifeline: boolean;
   eliminatedOptionIndices: number[];
   onSubmitAnswer: (optionIndex: number) => void;
@@ -56,6 +66,9 @@ export function GameScreen({
   myAnswer,
   answeredCount,
   totalPlayers,
+  players,
+  answeredPlayerIds,
+  myId,
   hasUsedLifeline,
   eliminatedOptionIndices,
   onSubmitAnswer,
@@ -89,6 +102,8 @@ export function GameScreen({
         ? "from-amber-400 to-orange-500"
         : "from-emerald-400 to-teal-400";
 
+  const avatarSeeds = useAvatarSeeds(players.map((player) => player.id));
+  const answeredSet = new Set(answeredPlayerIds);
   const canUseLifeline = !isReveal && !myAnswer && !hasUsedLifeline;
   const isLastRound = currentRound + 1 >= totalRounds;
 
@@ -171,6 +186,67 @@ export function GameScreen({
           />
         </div>
       </div>
+
+      {/* مين جاوب ومين لسه */}
+      {players.length > 0 && (
+        <section
+          aria-label={t("game.whoAnswered")}
+          className="rounded-2xl border border-white/10 bg-white/[0.03] px-3 py-2.5"
+        >
+          <p className="mb-2 flex items-center gap-1.5 text-xs font-extrabold text-slate-300">
+            <Users className="h-3.5 w-3.5 text-violet-400" />
+            <span>{t("game.whoAnswered")}</span>
+            <span className="text-slate-500">
+              {answeredCount}/{totalPlayers}
+            </span>
+          </p>
+          <ul className="flex flex-wrap gap-1.5">
+            {players.map((player) => {
+              const answered = answeredSet.has(player.id);
+              const offline = !player.isOnline;
+              return (
+                <li
+                  key={player.id}
+                  className={`inline-flex items-center gap-1.5 rounded-full border py-1 pe-2.5 ps-1 text-xs font-bold transition ${
+                    answered
+                      ? "border-emerald-400/50 bg-emerald-500/15 text-emerald-200"
+                      : offline
+                        ? "border-white/5 bg-white/[0.02] text-slate-500 opacity-60"
+                        : "border-amber-400/40 bg-amber-500/10 text-amber-200"
+                  }`}
+                >
+                  <PlayerAvatar
+                    name={player.name}
+                    seed={avatarSeeds[player.id] ?? player.avatarSeed}
+                    className="h-6 w-6 text-[10px]"
+                  />
+                  <span>
+                    {player.id === myId ? t("game.you") : player.name}
+                  </span>
+                  {answered ? (
+                    <span className="inline-flex items-center gap-0.5">
+                      <Check className="h-3.5 w-3.5" />
+                      {t("game.answered")}
+                    </span>
+                  ) : offline ? (
+                    <span className="inline-flex items-center gap-0.5">
+                      <WifiOff className="h-3.5 w-3.5" />
+                      {t("lobby.disconnected")}
+                    </span>
+                  ) : isReveal ? (
+                    <span>{t("game.didntAnswer")}</span>
+                  ) : (
+                    <span className="inline-flex items-center gap-0.5">
+                      <Hourglass className="h-3.5 w-3.5" />
+                      {t("game.notYet")}
+                    </span>
+                  )}
+                </li>
+              );
+            })}
+          </ul>
+        </section>
+      )}
 
       {/* بطاقة السؤال */}
       <section className="animate-pop-in rounded-3xl border border-white/10 bg-[#121629]/90 p-5 shadow-2xl shadow-black/40 sm:p-7">

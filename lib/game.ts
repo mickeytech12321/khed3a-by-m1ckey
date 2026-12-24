@@ -182,6 +182,19 @@ export interface UpdateSettingsPayload {
   settings: RoomSettings;
 }
 
+/** أقصى طول لرسالة شات الغرفة */
+export const CHAT_MAX_LENGTH = 300;
+
+/** ينضّف نص رسالة الشات: من غير رموز تحكم، ومتقصوص للحد الأقصى */
+export function normalizeChatText(value: unknown): string {
+  if (typeof value !== "string") return "";
+  return value
+    .replace(/[\u0000-\u001f\u007f]/g, " ")
+    .replace(/\s+/g, " ")
+    .trim()
+    .slice(0, CHAT_MAX_LENGTH);
+}
+
 export function generateRoomCode(length = ROOM_CODE_LENGTH): string {
   let code = "";
   for (let i = 0; i < length; i++) {

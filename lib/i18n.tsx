@@ -198,6 +198,17 @@ const ar = {
   "game.leave": "مغادرة",
   "game.waitingOthers": "في انتظار باقي اللاعبين...",
   "game.answeredAria": "عدد من أجابوا",
+  "game.whoAnswered": "مين جاوب؟",
+  "game.answered": "جاوب",
+  "game.notYet": "لسه",
+  "game.didntAnswer": "ما جاوبش",
+  "game.you": "انت",
+
+  // ===== شات الغرفة =====
+  "chat.title": "شات الغرفة",
+  "chat.placeholder": "اكتب رسالة...",
+  "chat.send": "ابعت",
+  "chat.empty": "لسه مفيش رسايل — ابدأ انت الكلام 👋",
 
   // ===== النتائج =====
   "leaderboard.finalResults": "النتائج النهائية",
@@ -483,6 +494,17 @@ const en: Record<DictKey, string> = {
   "game.leave": "Leave",
   "game.waitingOthers": "Waiting for the other players...",
   "game.answeredAria": "Players who answered",
+  "game.whoAnswered": "Who answered?",
+  "game.answered": "Answered",
+  "game.notYet": "Not yet",
+  "game.didntAnswer": "No answer",
+  "game.you": "You",
+
+  // ===== Room chat =====
+  "chat.title": "Room chat",
+  "chat.placeholder": "Type a message...",
+  "chat.send": "Send",
+  "chat.empty": "No messages yet — say hi 👋",
 
   // ===== Leaderboard =====
   "leaderboard.finalResults": "Final results",

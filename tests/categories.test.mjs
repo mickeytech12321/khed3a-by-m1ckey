@@ -82,3 +82,21 @@ describe("category toggles", () => {
     );
   });
 });
+
+describe("room chat text", () => {
+  it("trims, collapses whitespace and strips control characters", () => {
+    assert.equal(game.normalizeChatText("  أهلاً   بالكل  "), "أهلاً بالكل");
+    assert.equal(game.normalizeChatText("a\u0001b\nc"), "a b c");
+    assert.equal(game.normalizeChatText("   "), "");
+    assert.equal(game.normalizeChatText(null), "");
+    assert.equal(game.normalizeChatText(42), "");
+  });
+
+  it("caps messages at the chat length limit", () => {
+    const long = "x".repeat(game.CHAT_MAX_LENGTH + 50);
+    assert.equal(
+      game.normalizeChatText(long).length,
+      game.CHAT_MAX_LENGTH
+    );
+  });
+});

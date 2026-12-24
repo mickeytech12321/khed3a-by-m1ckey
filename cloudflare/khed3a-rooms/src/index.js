@@ -44,6 +44,9 @@ const ROOM_TTL_MS = 3 * 60 * 60 * 1000
 const TOMBSTONE_MS = 60 * 60 * 1000
 const AUTH_DEADLINE_MS = 10000
 const MAX_MSGS_PER_MIN = 240
+const CHAT_MAX_LENGTH = 300
+const CHAT_HISTORY = 50
+const CHAT_MIN_INTERVAL_MS = 700
 const WRITEBACK_MAX_TRIES = 12
 const REVEAL_DURATION_MS = 4000
 const EARLY_REVEAL_MS = 350
@@ -380,6 +383,7 @@ export class Khed3aRoom {
         playerNames: { [body.hostId]: body.displayName || 'لاعب' },
         lifelineUsedBy: [],
         lifelineRoundBy: {}, // userId -> roundIndex where the lifeline was spent
+        chat: [], // last CHAT_HISTORY room chat messages
         match: null,
         version: 0,
         updatedAt: now,
@@ -588,6 +592,7 @@ export class Khed3aRoom {
       scores: s.scores,
       playerNames: s.playerNames,
       lifelineUsedBy: s.lifelineUsedBy,
+      chat: Array.isArray(s.chat) ? s.chat : [],
       bankVersion: s.bank?.version || null,
       bankStale: s.bankStale === true,
       match: matchView,
@@ -976,6 +981,7 @@ export class Khed3aRoom {
       case 'play-again': return this.handlePlayAgain(ws, userId)
       case 'submit-answer': return this.handleSubmitAnswer(ws, userId, msg)
       case 'use-lifeline': return this.handleUseLifeline(ws, userId, msg)
+      case 'chat': return this.handleChat(ws, userId, msg)
       case 'leave': return this.handleLeave(ws, userId)
       default:
         return
@@ -1161,6 +1167,31 @@ export class Khed3aRoom {
     }
     s.lifelineUsedBy.push(userId)
     s.lifelineRoundBy[userId] = m.currentRound
+    await this.publish()
+  }
+
+  async handleChat(ws, userId, msg) {
+    const s = this.state
+    const text = (typeof msg.text === 'string' ? msg.text : '')
+      .replace(/[\u0000-\u001f\u007f]/g, ' ')
+      .replace(/\s+/g, ' ')
+      .trim()
+      .slice(0, CHAT_MAX_LENGTH)
+    if (!text) return
+    if (!Array.isArray(s.chat)) s.chat = []
+    const now = Date.now()
+    const last = s.chat[s.chat.length - 1]
+    // Anti-spam: same player too fast, or the exact same text repeated.
+    if (last && last.userId === userId && now - last.at < CHAT_MIN_INTERVAL_MS) return
+    if (last && last.userId === userId && last.text === text && now - last.at < 3000) return
+    s.chat.push({
+      id: crypto.randomUUID(),
+      userId,
+      name: s.members[userId]?.displayName || 'لاعب',
+      text,
+      at: now,
+    })
+    if (s.chat.length > CHAT_HISTORY) s.chat = s.chat.slice(-CHAT_HISTORY)
     await this.publish()
   }
 

@@ -12,6 +12,7 @@ import { ArrowLeft, ArrowRight, Loader2, LogIn, User } from "lucide-react";
 import { GameScreen } from "@/components/GameScreen";
 import { LeaderboardScreen } from "@/components/LeaderboardScreen";
 import { LobbyScreen } from "@/components/LobbyScreen";
+import { RoomChat } from "@/components/RoomChat";
 import { Logo } from "@/components/ui/Logo";
 import { LangToggle } from "@/components/ui/LangToggle";
 import { Toast } from "@/components/ui/Toast";
@@ -409,6 +410,8 @@ function RoomView({
     remainingMs,
     myAnswer,
     answeredCount,
+    answeredPlayerIds,
+    chatMessages,
     hasUsedLifeline,
     eliminatedOptionIndices,
     leaderboard,
@@ -418,6 +421,7 @@ function RoomView({
     playAgain,
     submitAnswer,
     useLifeline,
+    sendChat,
     leaveRoom,
   } = room;
 
@@ -514,6 +518,9 @@ function RoomView({
             myAnswer={myAnswer}
             answeredCount={answeredCount}
             totalPlayers={Math.max(1, onlineCount || players.length)}
+            players={players}
+            answeredPlayerIds={answeredPlayerIds}
+            myId={userId}
             hasUsedLifeline={hasUsedLifeline}
             eliminatedOptionIndices={eliminatedOptionIndices}
             onSubmitAnswer={submitAnswer}
@@ -529,6 +536,16 @@ function RoomView({
           isHost={isHost}
           onPlayAgain={playAgain}
           onLeave={() => void handleLeave()}
+        />
+      )}
+
+      {players.length > 0 && (
+        <RoomChat
+          messages={chatMessages}
+          players={players}
+          myId={userId}
+          disabled={connectionStatus !== "connected"}
+          onSend={sendChat}
         />
       )}
     </div>

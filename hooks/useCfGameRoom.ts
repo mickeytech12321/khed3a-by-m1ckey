@@ -6,6 +6,7 @@ import {
   createInitialRoomState,
   legacyCategoryFor,
   normalizeCategories,
+  normalizeChatText,
   type GamePhase,
   type PlayerAnswer,
   type PresencePlayer,
@@ -48,6 +49,14 @@ interface CfMember {
   avatarSeed: string;
 }
 
+export interface ChatMessage {
+  id: string;
+  userId: string;
+  name: string;
+  text: string;
+  at: number;
+}
+
 interface CfSnapshot {
   type: "room-state";
   version: number;
@@ -60,6 +69,7 @@ interface CfSnapshot {
   scores: Record<string, number>;
   playerNames: Record<string, string>;
   lifelineUsedBy: string[];
+  chat?: ChatMessage[];
   bankVersion: string | null;
   bankStale: boolean;
   match: {
@@ -372,6 +382,15 @@ export function useCfGameRoom({
     send({ type: "use-lifeline", roundIndex: snap.match.currentRound });
   }, [send]);
 
+  const sendChat = useCallback(
+    (text: string) => {
+      const clean = normalizeChatText(text);
+      if (!clean) return;
+      send({ type: "chat", text: clean });
+    },
+    [send]
+  );
+
   const leaveRoom = useCallback(async (): Promise<void> => {
     leftRef.current = true;
     send({ type: "leave" });
@@ -472,6 +491,23 @@ export function useCfGameRoom({
     return players.filter((p) => p.isOnline && answered.has(p.id)).length;
   }, [snapshot, players, optimisticAnswer, userId]);
 
+  const answeredPlayerIds = useMemo<string[]>(() => {
+    if (!snapshot?.match) return [];
+    const answered = new Set(snapshot.match.answeredIds);
+    if (
+      optimisticAnswer &&
+      optimisticAnswer.round === snapshot.match.currentRound
+    ) {
+      answered.add(userId);
+    }
+    return [...answered];
+  }, [snapshot, optimisticAnswer, userId]);
+
+  const chatMessages = useMemo<ChatMessage[]>(
+    () => (Array.isArray(snapshot?.chat) ? snapshot.chat : []),
+    [snapshot]
+  );
+
   const hasUsedLifeline =
     (snapshot?.lifelineUsedBy.includes(userId) ?? false) ||
     lifelineOptimisticRound !== null;
@@ -526,6 +562,8 @@ export function useCfGameRoom({
     remainingMs,
     myAnswer,
     answeredCount,
+    answeredPlayerIds,
+    chatMessages,
     hasUsedLifeline,
     eliminatedOptionIndices,
     leaderboard,
@@ -535,6 +573,7 @@ export function useCfGameRoom({
     playAgain,
     submitAnswer,
     useLifeline,
+    sendChat,
     leaveRoom,
   };
 }
