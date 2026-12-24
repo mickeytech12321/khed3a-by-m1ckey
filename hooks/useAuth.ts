@@ -132,7 +132,9 @@ export function useAuth(): UseAuthResult {
     setUser(null);
     setSession(null);
     if (client) {
-      await client.auth.signOut();
+      // Local only: signing out of Khed3a must not revoke the accounts
+      // page session or the independent sessions of the other games.
+      await client.auth.signOut({ scope: "local" });
     }
   }, []);
 

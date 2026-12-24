@@ -6,10 +6,13 @@ import type { Lang } from "@/lib/i18n";
  * Sign-in happens ONLY on the shared accounts page — Khed3a has no in-game
  * login form. Signed-out online entry points link there with `return_to`
  * pointing back at this game (room code preserved in the path when
- * joining); the accounts page bounces back with the Supabase session in
- * the URL fragment, which we consume via auth.setSession() and strip from
- * the address bar immediately. Same package as Question Roulette / Guess
- * the Number.
+ * joining); the accounts page bounces back with a one-time token hash in
+ * the URL fragment (sb_token_hash + sb_type=magiclink), which we redeem
+ * via auth.verifyOtp() so this game gets its OWN independent session —
+ * refresh-token rotation here can never revoke the accounts page or the
+ * other games. The fragment is stripped from the address bar immediately.
+ * A legacy access+refresh token fragment is still accepted as a temporary
+ * fallback while the accounts page rolls over.
  */
 
 export const GAME_PUBLIC_ORIGIN = "https://khed3a-by-m1ckey.vercel.app";
@@ -61,36 +64,72 @@ export function centralLoginUrl(
 }
 
 /**
- * Consume a session handed off in the URL fragment by the accounts page.
- * Strips the tokens from the address bar before anything else can read or
- * leak them. Returns the tokens, or null when this is a normal landing.
+ * A central-login handoff from the accounts page.
+ * - `token_hash`: new protocol — redeem with auth.verifyOtp() to mint a
+ *   session that belongs to THIS game only.
+ * - `legacy_session`: old protocol — the accounts page's own access +
+ *   refresh tokens, adopted via auth.setSession(). Temporary fallback
+ *   only; sharing one refresh token across games lets rotation in one
+ *   game revoke the session everywhere.
  */
-export function consumeFragmentSession(): {
-  access_token: string;
-  refresh_token: string;
-} | null {
+export type FragmentHandoff =
+  | { kind: "token_hash"; token_hash: string; type: "magiclink" }
+  | { kind: "legacy_session"; access_token: string; refresh_token: string };
+
+const HANDOFF_PARAMS = [
+  "sb_token_hash",
+  "sb_type",
+  "sb_access_token",
+  "sb_refresh_token",
+] as const;
+
+function stripHandoffParams(params: URLSearchParams) {
+  for (const name of HANDOFF_PARAMS) params.delete(name);
+  const rest = params.toString();
+  window.history.replaceState(
+    null,
+    "",
+    `${window.location.pathname}${window.location.search}${
+      rest ? `#${rest}` : ""
+    }`
+  );
+}
+
+/**
+ * Consume a login handed off in the URL fragment by the accounts page.
+ * Strips every handoff param from the address bar before anything else
+ * can read or leak them — even an incomplete/invalid handoff is removed.
+ * Returns the handoff, or null when this is a normal landing.
+ */
+export function consumeFragmentSession(): FragmentHandoff | null {
   try {
     if (typeof window === "undefined") return null;
     if (!window.location.hash || window.location.hash.length < 2) return null;
     const params = new URLSearchParams(window.location.hash.slice(1));
+    if (!HANDOFF_PARAMS.some((name) => params.has(name))) return null;
+    const tokenHash = params.get("sb_token_hash");
+    const type = params.get("sb_type");
     const access = params.get("sb_access_token");
     const refresh = params.get("sb_refresh_token");
-    if (!access || !refresh) return null;
-    params.delete("sb_access_token");
-    params.delete("sb_refresh_token");
-    const rest = params.toString();
-    const clean = `${window.location.pathname}${window.location.search}${
-      rest ? `#${rest}` : ""
-    }`;
-    window.history.replaceState(null, "", clean);
-    return { access_token: access, refresh_token: refresh };
+    stripHandoffParams(params);
+    if (tokenHash && type === "magiclink") {
+      return { kind: "token_hash", token_hash: tokenHash, type: "magiclink" };
+    }
+    if (access && refresh) {
+      return {
+        kind: "legacy_session",
+        access_token: access,
+        refresh_token: refresh,
+      };
+    }
+    return null;
   } catch {
     return null;
   }
 }
 
 /**
- * Remove any handed-off tokens still sitting in the URL fragment.
+ * Remove any handed-off login params still sitting in the URL fragment.
  * consumeFragmentSession() strips them at client creation, but the Next.js
  * router can restore the landing URL (hash included) on mount, so useAuth
  * calls this again after mount.
@@ -98,18 +137,10 @@ export function consumeFragmentSession(): {
 export function stripFragmentSession() {
   try {
     if (typeof window === "undefined") return;
-    if (!window.location.hash.includes("sb_access_token")) return;
-    const params = new URLSearchParams(window.location.hash.slice(1));
-    params.delete("sb_access_token");
-    params.delete("sb_refresh_token");
-    const rest = params.toString();
-    window.history.replaceState(
-      null,
-      "",
-      `${window.location.pathname}${window.location.search}${
-        rest ? `#${rest}` : ""
-      }`
-    );
+    if (!HANDOFF_PARAMS.some((name) => window.location.hash.includes(name))) {
+      return;
+    }
+    stripHandoffParams(new URLSearchParams(window.location.hash.slice(1)));
   } catch {
     /* ignore */
   }
