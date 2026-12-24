@@ -17,8 +17,9 @@ let cachedClient: SupabaseClient | null = null;
 let centralHandoff: Promise<void> | null = null;
 
 /**
- * Resolves once a central-login fragment handoff (if any) has been adopted
- * via auth.setSession(). useAuth awaits this before reading the session,
+ * Resolves once a central-login fragment handoff (if any) has been redeemed
+ * via auth.verifyOtp() (legacy fallback: auth.setSession()). useAuth awaits
+ * this before reading the session,
  * so a player bouncing back from the accounts page never flashes the
  * signed-out state.
  */
@@ -32,8 +33,8 @@ export function getSupabaseClient(): SupabaseClient | null {
   }
 
   if (!cachedClient) {
-    // Central-login handoff: strip the tokens the accounts page put in the
-    // URL fragment before anything else can read them, then adopt them.
+    // Central-login handoff: strip the login params the accounts page put
+    // in the URL fragment before anything else can read them, then redeem.
     const handedOff =
       typeof window !== "undefined" ? consumeFragmentSession() : null;
     cachedClient = createClient(supabaseUrl, supabaseAnonKey, {
@@ -50,10 +51,23 @@ export function getSupabaseClient(): SupabaseClient | null {
       },
     });
     if (handedOff) {
-      centralHandoff = cachedClient.auth
-        .setSession(handedOff)
-        .then(() => undefined)
-        .catch(() => undefined);
+      const client = cachedClient;
+      centralHandoff = (async () => {
+        if (handedOff.kind === "token_hash") {
+          // Mint a session that belongs to Khed3a only, so refresh-token
+          // rotation here cannot revoke the accounts page / other games.
+          await client.auth.verifyOtp({
+            token_hash: handedOff.token_hash,
+            type: handedOff.type,
+          });
+        } else {
+          // Temporary legacy fallback: adopt the shared session as before.
+          await client.auth.setSession({
+            access_token: handedOff.access_token,
+            refresh_token: handedOff.refresh_token,
+          });
+        }
+      })().catch(() => undefined);
     }
   }
 

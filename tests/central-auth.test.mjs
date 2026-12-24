@@ -55,7 +55,7 @@ describe("central accounts login", () => {
     assert.equal(central.canonicalGameOrigin(preview), preview);
   });
 
-  it("consumes the fragment session and strips tokens from the URL", () => {
+  it("consumes the legacy fragment session and strips tokens from the URL", () => {
     let replaced = "";
     globalThis.window = {
       location: {
@@ -67,10 +67,64 @@ describe("central accounts login", () => {
       history: { replaceState: (_s, _t, url) => { replaced = url; } },
     };
     assert.deepEqual(central.consumeFragmentSession(), {
+      kind: "legacy_session",
       access_token: "AAA",
       refresh_token: "BBB",
     });
     assert.equal(replaced, "/room/ABC234?join=ABC234");
+    delete globalThis.window;
+  });
+
+  it("consumes the token-hash handoff and strips it, preserving other params", () => {
+    let replaced = "";
+    globalThis.window = {
+      location: {
+        origin: GAME,
+        pathname: "/room/ABC234",
+        search: "?join=ABC234",
+        hash: "#sb_token_hash=HASH123&sb_type=magiclink&keep=1",
+      },
+      history: { replaceState: (_s, _t, url) => { replaced = url; } },
+    };
+    assert.deepEqual(central.consumeFragmentSession(), {
+      kind: "token_hash",
+      token_hash: "HASH123",
+      type: "magiclink",
+    });
+    assert.equal(replaced, "/room/ABC234?join=ABC234#keep=1");
+    delete globalThis.window;
+  });
+
+  it("token hash wins over legacy tokens; wrong type is stripped and rejected", () => {
+    let replaced = "";
+    globalThis.window = {
+      location: {
+        pathname: "/online",
+        search: "",
+        hash: "#sb_token_hash=H&sb_type=magiclink&sb_access_token=AAA&sb_refresh_token=BBB",
+      },
+      history: { replaceState: (_s, _t, url) => { replaced = url; } },
+    };
+    assert.equal(central.consumeFragmentSession()?.kind, "token_hash");
+    assert.equal(replaced, "/online");
+    globalThis.window.location.hash = "#sb_token_hash=H&sb_type=recovery";
+    assert.equal(central.consumeFragmentSession(), null);
+    assert.equal(replaced, "/online");
+    delete globalThis.window;
+  });
+
+  it("stripFragmentSession re-strips a router-restored token hash", () => {
+    let replaced = "";
+    globalThis.window = {
+      location: {
+        pathname: "/online",
+        search: "",
+        hash: "#sb_token_hash=H&sb_type=magiclink",
+      },
+      history: { replaceState: (_s, _t, url) => { replaced = url; } },
+    };
+    central.stripFragmentSession();
+    assert.equal(replaced, "/online");
     delete globalThis.window;
   });
 
