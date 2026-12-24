@@ -18,7 +18,11 @@ import {
   WifiOff,
   XCircle,
 } from "lucide-react";
-import { DEFAULT_QUESTION_SECONDS, type CategoryFilter } from "@/lib/game";
+import {
+  ALL_CATEGORY_IDS,
+  DEFAULT_QUESTION_SECONDS,
+  type CategorySelection,
+} from "@/lib/game";
 import { useLang } from "@/lib/i18n";
 import {
   MAX_LOCAL_PLAYERS,
@@ -52,7 +56,8 @@ export function LocalGame() {
   const ForwardIcon = lang === "ar" ? ArrowLeft : ArrowRight;
   const [phase, setPhase] = useState<LocalPhase>("setup");
   const [rounds, setRounds] = useState(5);
-  const [category, setCategory] = useState<CategoryFilter>("all");
+  const [categories, setCategories] =
+    useState<CategorySelection>(() => [...ALL_CATEGORY_IDS]);
   const [questionSeconds, setQuestionSeconds] = useState(
     DEFAULT_QUESTION_SECONDS
   );
@@ -86,13 +91,13 @@ export function LocalGame() {
         lifelineUsed: false,
       }))
     );
-    setBaseQuestions(prepareQuestions(category, rounds, questionSeconds));
+    setBaseQuestions(prepareQuestions(categories, rounds, questionSeconds));
     setCurrentRound(0);
     setCurrentPlayer(0);
     setRoundAnswers({});
     setEliminated([]);
     setPhase("handoff");
-  }, [names, category, rounds, questionSeconds, t]);
+  }, [names, categories, rounds, questionSeconds, t]);
 
   const beginTurn = useCallback(() => {
     const base = baseQuestions[currentRound];
@@ -215,8 +220,8 @@ export function LocalGame() {
           <OfflineSetup
             rounds={rounds}
             onRoundsChange={setRounds}
-            category={category}
-            onCategoryChange={setCategory}
+            categories={categories}
+            onCategoriesChange={setCategories}
             questionSeconds={questionSeconds}
             onQuestionSecondsChange={setQuestionSeconds}
             onStart={startGame}

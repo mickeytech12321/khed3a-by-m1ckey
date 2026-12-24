@@ -1,4 +1,6 @@
 import {
+  legacyCategoryFor,
+  normalizeCategories,
   normalizeQuestionSeconds,
   normalizeRoomCode,
   type RoomSettings,
@@ -54,7 +56,8 @@ export async function createRoomCf(
       displayName,
       config: {
         totalRounds: config.totalRounds,
-        category: config.category,
+        categories: normalizeCategories(config.categories),
+        category: legacyCategoryFor(config.categories),
         questionSeconds: normalizeQuestionSeconds(config.questionSeconds),
       },
       bankOrigin: window.location.origin,

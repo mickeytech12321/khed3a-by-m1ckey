@@ -1,6 +1,69 @@
-import { RIDDLES, type Riddle, type RiddleCategory } from "@/data/riddles";
+import {
+  CATEGORY_LIST,
+  RIDDLES,
+  type Riddle,
+  type RiddleCategory,
+} from "@/data/riddles";
 
+/** Legacy single-category value (old clients / landing links). */
 export type CategoryFilter = "all" | RiddleCategory;
+/** Categories switched on for a match — at least one, in bank order. */
+export type CategorySelection = RiddleCategory[];
+
+export const ALL_CATEGORY_IDS: CategorySelection = CATEGORY_LIST.map(
+  (c) => c.id
+);
+
+/**
+ * يحوّل أي قيمة قادمة من الواجهة/الخادم/رابط قديم إلى اختيار تصنيفات صالح:
+ * مصفوفة تُنقّى من غير المعروف والمكرر، "all" تعني الكل، وتصنيف واحد
+ * قديم يعني هو بس. القيمة الفاضية/غير الصالحة ترجع للاحتياطي (الكل).
+ */
+export function normalizeCategories(
+  value: unknown,
+  fallback: readonly RiddleCategory[] = ALL_CATEGORY_IDS
+): CategorySelection {
+  const pick = (ids: readonly unknown[]): CategorySelection =>
+    ALL_CATEGORY_IDS.filter((id) => ids.includes(id));
+  if (Array.isArray(value)) {
+    const selected = pick(value);
+    if (selected.length > 0) return selected;
+  } else if (value === "all") {
+    return [...ALL_CATEGORY_IDS];
+  } else if (typeof value === "string") {
+    const selected = pick([value]);
+    if (selected.length > 0) return selected;
+  }
+  const safeFallback = pick(fallback);
+  return safeFallback.length > 0 ? safeFallback : [...ALL_CATEGORY_IDS];
+}
+
+/** يشغّل/يقفل تصنيفاً — آخر تصنيف شغال ما يتقفلش. */
+export function toggleCategory(
+  selected: readonly RiddleCategory[],
+  id: RiddleCategory
+): CategorySelection {
+  const current = normalizeCategories([...selected]);
+  if (current.includes(id)) {
+    return current.length > 1 ? current.filter((c) => c !== id) : current;
+  }
+  return normalizeCategories([...current, id]);
+}
+
+export function isAllCategories(
+  selected: readonly RiddleCategory[]
+): boolean {
+  return normalizeCategories([...selected]).length === ALL_CATEGORY_IDS.length;
+}
+
+/** القيمة القديمة المفردة لعميل/خادم أقدم: الكل أو تصنيف واحد، وإلا "all". */
+export function legacyCategoryFor(
+  selected: readonly RiddleCategory[]
+): CategoryFilter {
+  const current = normalizeCategories([...selected]);
+  if (current.length === 1) return current[0];
+  return "all";
+}
 export type GamePhase = "lobby" | "playing" | "reveal" | "leaderboard";
 
 export const ROUND_OPTIONS = [5, 10, 15] as const;
@@ -51,7 +114,10 @@ export interface PresencePlayer {
 
 export interface RoomSettings {
   totalRounds: number;
-  category: CategoryFilter;
+  /** التصنيفات الشغالة (toggle) — واحد على الأقل */
+  categories: CategorySelection;
+  /** قيمة قديمة مفردة للتوافق مع عملاء/خادم أقدم */
+  category?: CategoryFilter;
   /** وقت كل سؤال بالثواني: 10 أو 15 أو 20 أو 30 */
   questionSeconds: number;
 }
@@ -142,6 +208,7 @@ export function createInitialRoomState(
     phase: "lobby",
     settings: {
       totalRounds: 5,
+      categories: [...ALL_CATEGORY_IDS],
       category: "all",
       questionSeconds: DEFAULT_QUESTION_SECONDS,
     },
@@ -157,11 +224,15 @@ export function createInitialRoomState(
 }
 
 export function getFilteredRiddles(
-  category: CategoryFilter,
+  categories: readonly RiddleCategory[] | CategoryFilter,
   questionSeconds?: number
 ): Riddle[] {
-  const pool =
-    category === "all" ? RIDDLES : RIDDLES.filter((r) => r.category === category);
+  const selected = normalizeCategories(
+    Array.isArray(categories) ? [...categories] : categories
+  );
+  const pool = isAllCategories(selected)
+    ? RIDDLES
+    : RIDDLES.filter((r) => selected.includes(r.category));
   // الجولات السريعة (10 ثواني) تستبعد الأسئلة الصعبة/الطويلة لو الباقي يكفي
   if (questionSeconds !== undefined && questionSeconds <= 10) {
     const easy = pool.filter((r) => !r.hard);

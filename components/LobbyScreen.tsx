@@ -17,11 +17,16 @@ import {
 } from "lucide-react";
 import { CATEGORY_LIST, CATEGORY_MAP, categoryText } from "@/data/riddles";
 import {
+  ALL_CATEGORY_IDS,
   QUESTION_TIME_OPTIONS,
   ROUND_OPTIONS,
   getFilteredRiddles,
+  isAllCategories,
+  legacyCategoryFor,
+  normalizeCategories,
   normalizeQuestionSeconds,
-  type CategoryFilter,
+  toggleCategory,
+  type CategorySelection,
   type PresencePlayer,
   type RoomSettings,
 } from "@/lib/game";
@@ -84,7 +89,16 @@ export function LobbyScreen({
     };
   }, [roomCode]);
 
-  const availableCount = getFilteredRiddles(settings.category).length;
+  const selectedCategories = normalizeCategories(
+    settings.categories ?? settings.category
+  );
+  const allCategoriesOn = isAllCategories(selectedCategories);
+  const availableCount = getFilteredRiddles(selectedCategories).length;
+  const updateCategories = (categories: CategorySelection) =>
+    onUpdateSettings({
+      categories,
+      category: legacyCategoryFor(categories),
+    });
   const effectiveRounds = Math.min(settings.totalRounds, availableCount);
   const questionSeconds = normalizeQuestionSeconds(settings.questionSeconds);
 
@@ -103,10 +117,11 @@ export function LobbyScreen({
     }
   };
 
-  const categoryLabel =
-    settings.category === "all"
-      ? t("lobby.categoryAllSummary")
-      : categoryText(CATEGORY_MAP[settings.category], lang).label;
+  const categoryLabel = allCategoriesOn
+    ? t("lobby.categoryAllSummary")
+    : selectedCategories
+        .map((id) => categoryText(CATEGORY_MAP[id], lang).shortLabel)
+        .join(" + ");
 
   return (
     <div className="animate-fade-up flex flex-1 flex-col gap-5">
@@ -386,29 +401,39 @@ export function LobbyScreen({
               </div>
             </div>
 
-            {/* التصنيف */}
+            {/* التصنيفات: toggles، ينفع تلعب الكل ما عدا واحد */}
             <div className="space-y-2">
               <span className="block text-xs font-bold text-slate-300">
                 {t("lobby.categoryLabel")}
               </span>
+              <p className="text-[11px] font-semibold text-slate-400">
+                {t("lobby.categoryHint")}
+              </p>
               <div className="flex flex-wrap gap-2">
                 <CategoryChip
-                  active={settings.category === "all"}
+                  active={allCategoriesOn}
                   emoji="🎯"
                   label={t("lobby.categoryAll")}
-                  onClick={() => onUpdateSettings({ category: "all" })}
+                  onClick={() => updateCategories([...ALL_CATEGORY_IDS])}
                 />
-                {CATEGORY_LIST.map((cat) => (
-                  <CategoryChip
-                    key={cat.id}
-                    active={settings.category === cat.id}
-                    emoji={cat.emoji}
-                    label={categoryText(cat, lang).shortLabel}
-                    onClick={() =>
-                      onUpdateSettings({ category: cat.id as CategoryFilter })
-                    }
-                  />
-                ))}
+                {CATEGORY_LIST.map((cat) => {
+                  const active = selectedCategories.includes(cat.id);
+                  const lastOn = active && selectedCategories.length === 1;
+                  return (
+                    <CategoryChip
+                      key={cat.id}
+                      active={active}
+                      disabled={lastOn}
+                      emoji={cat.emoji}
+                      label={categoryText(cat, lang).shortLabel}
+                      onClick={() =>
+                        updateCategories(
+                          toggleCategory(selectedCategories, cat.id)
+                        )
+                      }
+                    />
+                  );
+                })}
               </div>
             </div>
 
@@ -460,11 +485,13 @@ export function LobbyScreen({
 
 function CategoryChip({
   active,
+  disabled = false,
   emoji,
   label,
   onClick,
 }: {
   active: boolean;
+  disabled?: boolean;
   emoji: string;
   label: string;
   onClick: () => void;
@@ -472,15 +499,19 @@ function CategoryChip({
   return (
     <button
       type="button"
+      role="switch"
+      aria-checked={active}
+      disabled={disabled}
       onClick={onClick}
-      className={`inline-flex min-h-[40px] cursor-pointer items-center gap-1.5 rounded-full border px-3.5 py-2 text-xs font-bold transition active:scale-95 ${
+      className={`inline-flex min-h-[40px] items-center gap-1.5 rounded-full border px-3.5 py-2 text-xs font-bold transition active:scale-95 ${
         active
           ? "border-amber-400/70 bg-amber-400/15 text-amber-200"
-          : "border-white/10 bg-white/[0.03] text-slate-300 hover:bg-white/[0.07]"
-      }`}
+          : "border-white/10 bg-white/[0.03] text-slate-400 opacity-60 hover:bg-white/[0.07] hover:opacity-100"
+      } ${disabled ? "cursor-not-allowed" : "cursor-pointer"}`}
     >
       <span>{emoji}</span>
       <span>{label}</span>
+      <span aria-hidden="true">{active ? "✓" : "○"}</span>
     </button>
   );
 }

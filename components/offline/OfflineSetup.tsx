@@ -4,18 +4,21 @@ import type { ReactNode } from "react";
 import { Layers, ListOrdered, Play, Timer } from "lucide-react";
 import { CATEGORY_LIST, categoryText } from "@/data/riddles";
 import {
+  ALL_CATEGORY_IDS,
   QUESTION_TIME_OPTIONS,
   ROUND_OPTIONS,
   getFilteredRiddles,
-  type CategoryFilter,
+  isAllCategories,
+  toggleCategory,
+  type CategorySelection,
 } from "@/lib/game";
 import { useLang } from "@/lib/i18n";
 
 interface OfflineSetupProps {
   rounds: number;
   onRoundsChange: (rounds: number) => void;
-  category: CategoryFilter;
-  onCategoryChange: (category: CategoryFilter) => void;
+  categories: CategorySelection;
+  onCategoriesChange: (categories: CategorySelection) => void;
   questionSeconds: number;
   onQuestionSecondsChange: (seconds: number) => void;
   onStart: () => void;
@@ -29,8 +32,8 @@ interface OfflineSetupProps {
 export function OfflineSetup({
   rounds,
   onRoundsChange,
-  category,
-  onCategoryChange,
+  categories,
+  onCategoriesChange,
   questionSeconds,
   onQuestionSecondsChange,
   onStart,
@@ -39,7 +42,8 @@ export function OfflineSetup({
   children,
 }: OfflineSetupProps) {
   const { lang, t } = useLang();
-  const available = getFilteredRiddles(category).length;
+  const available = getFilteredRiddles(categories).length;
+  const allOn = isAllCategories(categories);
   const effectiveRounds = Math.min(rounds, available);
 
   return (
@@ -126,24 +130,26 @@ export function OfflineSetup({
           </div>
         </div>
 
-        {/* التصنيف */}
+        {/* التصنيفات: toggles، ينفع تلعب الكل ما عدا واحد */}
         <div className="space-y-2.5">
           <span className="flex items-center gap-2 text-sm font-bold text-slate-200">
             <Layers className="h-4 w-4 text-violet-400" />
             <span>{t("setup.category")}</span>
           </span>
+          <p className="text-xs font-semibold text-slate-400">
+            {t("setup.categoryHint")}
+          </p>
           <div
             className="grid grid-cols-2 gap-2 sm:grid-cols-3"
-            role="radiogroup"
+            role="group"
             aria-label={t("setup.category")}
           >
             <button
               type="button"
-              role="radio"
-              aria-checked={category === "all"}
-              onClick={() => onCategoryChange("all")}
+              aria-pressed={allOn}
+              onClick={() => onCategoriesChange([...ALL_CATEGORY_IDS])}
               className={`rounded-2xl border px-3 py-3 text-start text-sm font-extrabold transition ${
-                category === "all"
+                allOn
                   ? "border-violet-400 bg-violet-500/20 text-white shadow-lg shadow-violet-500/15"
                   : "cursor-pointer border-white/10 bg-white/[0.04] text-slate-300 hover:border-violet-400/50 hover:bg-white/[0.07]"
               }`}
@@ -154,23 +160,31 @@ export function OfflineSetup({
               </span>
             </button>
             {CATEGORY_LIST.map((item) => {
-              const selected = category === item.id;
+              const selected = categories.includes(item.id);
+              const lastOn = selected && categories.length === 1;
               const catText = categoryText(item, lang);
               return (
                 <button
                   key={item.id}
                   type="button"
-                  role="radio"
+                  role="switch"
                   aria-checked={selected}
-                  onClick={() => onCategoryChange(item.id)}
+                  disabled={lastOn}
+                  title={lastOn ? t("setup.categoryHint") : undefined}
+                  onClick={() =>
+                    onCategoriesChange(toggleCategory(categories, item.id))
+                  }
                   className={`rounded-2xl border px-3 py-3 text-start text-sm font-extrabold transition ${
                     selected
                       ? "border-violet-400 bg-violet-500/20 text-white shadow-lg shadow-violet-500/15"
-                      : "cursor-pointer border-white/10 bg-white/[0.04] text-slate-300 hover:border-violet-400/50 hover:bg-white/[0.07]"
-                  }`}
+                      : "cursor-pointer border-white/10 bg-white/[0.04] text-slate-400 opacity-60 hover:border-violet-400/50 hover:bg-white/[0.07] hover:opacity-100"
+                  } ${lastOn ? "cursor-not-allowed" : "cursor-pointer"}`}
                 >
-                  <span className="block">
-                    {item.emoji} {catText.shortLabel}
+                  <span className="flex items-center justify-between gap-2">
+                    <span>
+                      {item.emoji} {catText.shortLabel}
+                    </span>
+                    <span aria-hidden="true">{selected ? "✓" : "○"}</span>
                   </span>
                   <span className="mt-0.5 block text-[11px] font-semibold text-slate-400">
                     {catText.description}

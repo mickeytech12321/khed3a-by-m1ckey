@@ -4,6 +4,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { Riddle } from "@/data/riddles";
 import {
   createInitialRoomState,
+  legacyCategoryFor,
+  normalizeCategories,
   type GamePhase,
   type PlayerAnswer,
   type PresencePlayer,
@@ -306,7 +308,15 @@ export function useCfGameRoom({
     (partial: Partial<RoomSettings>) => {
       if (snapshotRef.current?.hostId !== userIdRef.current) return;
       setErrorMessage(null);
-      send({ type: "update-settings", settings: partial });
+      // ابعت الشكلين: categories[] للخادم الجديد وcategory لخادم أقدم.
+      const settings = partial.categories
+        ? {
+            ...partial,
+            categories: normalizeCategories(partial.categories),
+            category: legacyCategoryFor(partial.categories),
+          }
+        : partial;
+      send({ type: "update-settings", settings });
     },
     [send]
   );
@@ -399,7 +409,13 @@ export function useCfGameRoom({
       roomCode: snapshot.code,
       hostId: snapshot.hostId,
       phase: snapshot.phase,
-      settings: snapshot.settings,
+      settings: {
+        ...snapshot.settings,
+        // خادم أقدم بيبعت category مفردة بس؛ حوّلها لاختيار متعدد.
+        categories: normalizeCategories(
+          snapshot.settings.categories ?? snapshot.settings.category
+        ),
+      },
       riddleIds,
       currentRound: m?.currentRound ?? 0,
       phaseDurationMs: m?.phaseDurationMs ?? 0,

@@ -5,7 +5,7 @@ import {
   getFilteredRiddles,
   pickTwoWrongOptionIndices,
   shuffleArray,
-  type CategoryFilter,
+  type CategorySelection,
 } from "@/lib/game";
 
 /**
@@ -36,11 +36,11 @@ export interface OfflineAnswer {
 
 /** يجهّز أسئلة مباراة أوفلاين: اختيار عشوائي + خلط ترتيب الاختيارات */
 export function prepareQuestions(
-  category: CategoryFilter,
+  categories: CategorySelection,
   totalRounds: number,
   questionSeconds?: number
 ): PreparedQuestion[] {
-  const pool = getFilteredRiddles(category, questionSeconds);
+  const pool = getFilteredRiddles(categories, questionSeconds);
   const count = Math.max(1, Math.min(totalRounds, pool.length));
   return shuffleArray(pool)
     .slice(0, count)

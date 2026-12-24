@@ -180,12 +180,13 @@ const ar = {
   "lobby.riddlesMany": "ألغاز",
   "lobby.roundsButton": "{count} جولات",
   "lobby.roundsWarning":
-    "يوجد حالياً {available} {unit} في هذا التصنيف، لذا ستُلعَب {effective} {roundsUnit} تلقائياً حتى إضافة المزيد.",
+    "يوجد حالياً {available} {unit} في التصنيفات الشغالة، لذا ستُلعَب {effective} {roundsUnit} تلقائياً حتى إضافة المزيد.",
   "lobby.questionOne": "سؤال",
   "lobby.questionsMany": "أسئلة",
   "lobby.roundOne": "جولة",
   "lobby.roundsMany": "جولات",
-  "lobby.categoryLabel": "التصنيف",
+  "lobby.categoryLabel": "تصنيفات الأسئلة",
+  "lobby.categoryHint": "شغّل واقفل التصنيفات اللي عايزها — لازم واحد على الأقل يفضل شغال.",
   "lobby.categoryAll": "الكل",
   "lobby.categoryAllSummary": "الكل (تحدي متنوع)",
   "lobby.questionTime": "وقت السؤال",
@@ -211,10 +212,11 @@ const ar = {
   // ===== إعدادات الأوفلاين =====
   "setup.rounds": "عدد الجولات",
   "setup.roundsButton": "{count} جولات",
-  "setup.category": "تصنيف الأسئلة",
+  "setup.category": "تصنيفات الأسئلة",
+  "setup.categoryHint": "شغّل واقفل التصنيفات اللي عايزها — لازم واحد على الأقل يفضل شغال.",
   "setup.categoryAll": "الكل",
-  "setup.categoryAllSub": "خليط من كل التصنيفات",
-  "setup.availableWarning": "التصنيف ده فيه {available} أسئلة بس، فالمباراة هتبقى {effective} جولات.",
+  "setup.categoryAllSub": "شغّل كل التصنيفات",
+  "setup.availableWarning": "التصنيفات الشغالة فيها {available} أسئلة بس، فالمباراة هتبقى {effective} جولات.",
   "setup.questionTime": "وقت السؤال",
 
   // ===== اللعب الفردي =====
@@ -463,12 +465,13 @@ const en: Record<DictKey, string> = {
   "lobby.riddlesMany": "riddles",
   "lobby.roundsButton": "{count} rounds",
   "lobby.roundsWarning":
-    "There are currently {available} {unit} in this category, so {effective} {roundsUnit} will be played automatically until more are added.",
+    "There are currently {available} {unit} in the switched-on categories, so {effective} {roundsUnit} will be played automatically until more are added.",
   "lobby.questionOne": "question",
   "lobby.questionsMany": "questions",
   "lobby.roundOne": "round",
   "lobby.roundsMany": "rounds",
-  "lobby.categoryLabel": "Category",
+  "lobby.categoryLabel": "Question categories",
+  "lobby.categoryHint": "Toggle the categories you want — at least one must stay on.",
   "lobby.categoryAll": "All",
   "lobby.categoryAllSummary": "All (mixed challenge)",
   "lobby.questionTime": "Question time",
@@ -494,10 +497,11 @@ const en: Record<DictKey, string> = {
   // ===== Offline setup =====
   "setup.rounds": "Number of rounds",
   "setup.roundsButton": "{count} rounds",
-  "setup.category": "Question category",
+  "setup.category": "Question categories",
+  "setup.categoryHint": "Toggle the categories you want — at least one must stay on.",
   "setup.categoryAll": "All",
-  "setup.categoryAllSub": "A mix of every category",
-  "setup.availableWarning": "This category has only {available} questions, so the match will be {effective} rounds.",
+  "setup.categoryAllSub": "Switch every category on",
+  "setup.availableWarning": "The switched-on categories have only {available} questions, so the match will be {effective} rounds.",
   "setup.questionTime": "Question time",
 
   // ===== Solo =====

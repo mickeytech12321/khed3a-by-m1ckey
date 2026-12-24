@@ -13,7 +13,7 @@
 //
 // Gameplay semantics mirror the khed3a_* RPCs and the old host-driven
 // client: 6-char codes from the khed3a alphabet, up to 6 players, host-only
-// lobby settings (5/10/15 rounds, category, 10/15/20/30s questions with the
+// lobby settings (5/10/15 rounds, category toggles, 10/15/20/30s questions with the
 // same validate-config fallbacks), shuffled draw without repeats, hard
 // questions excluded from 10s games when at least 15 easy ones remain in
 // the pool, 500 base + up to 500 speed points, early reveal 350ms after
@@ -82,12 +82,28 @@ function validateConfig(raw, bankCategoryIds) {
   const p = raw && typeof raw === 'object' ? raw : {}
   let totalRounds = Number(p.totalRounds)
   if (!ROUND_OPTIONS.includes(totalRounds)) totalRounds = 5
-  const allowed = new Set(['all', ...(bankCategoryIds?.length ? bankCategoryIds : FALLBACK_CATEGORIES.slice(1))])
-  let category = typeof p.category === 'string' ? p.category : 'all'
-  if (!allowed.has(category)) category = 'all'
+  const allowedIds = bankCategoryIds?.length ? bankCategoryIds : FALLBACK_CATEGORIES.slice(1)
+  // Category toggles: categories[] is the switched-on set (at least one).
+  // Legacy clients send a single category ('all' or one id) instead.
+  // categoriesAll remembers "everything on" so a category Mickey adds to
+  // the bank later joins an all-on room when the config is re-validated.
+  let categories
+  if (p.categoriesAll === true) {
+    categories = [...allowedIds]
+  } else if (Array.isArray(p.categories)) {
+    categories = allowedIds.filter((id) => p.categories.includes(id))
+  } else if (typeof p.category === 'string' && allowedIds.includes(p.category)) {
+    categories = [p.category]
+  } else {
+    categories = [...allowedIds]
+  }
+  if (!categories.length) categories = [...allowedIds]
+  const categoriesAll = categories.length === allowedIds.length
+  // Legacy single value for older clients: one category, otherwise 'all'.
+  const category = categories.length === 1 ? categories[0] : 'all'
   let questionSeconds = Number(p.questionSeconds)
   if (!QUESTION_TIME_OPTIONS.includes(questionSeconds)) questionSeconds = 15
-  return { totalRounds, category, questionSeconds }
+  return { totalRounds, categories, categoriesAll, category, questionSeconds }
 }
 
 // Port of lib/game.ts calculatePoints.
@@ -453,7 +469,14 @@ export class Khed3aRoom {
   filteredRiddles() {
     const s = this.state
     const all = s.bank?.riddles || []
-    const pool = s.config.category === 'all' ? all : all.filter((r) => r.category === s.config.category)
+    const selected = Array.isArray(s.config.categories) && s.config.categories.length
+      ? s.config.categories
+      : null
+    const pool = selected
+      ? all.filter((r) => selected.includes(r.category))
+      : s.config.category === 'all'
+        ? all
+        : all.filter((r) => r.category === s.config.category)
     // Port of getFilteredRiddles: 10s games skip hard questions when the
     // easy pool still has at least 15.
     if (s.config.questionSeconds <= 10) {
@@ -1037,7 +1060,19 @@ export class Khed3aRoom {
       this.sendError(ws, 'config-locked', 'Room is not in lobby state')
       return
     }
-    s.config = validateConfig({ ...s.config, ...(msg.settings || {}) }, this.bankCategoryIds())
+    const merged = { ...s.config, ...(msg.settings || {}) }
+    // A legacy client sends only `category`; don't let the stored
+    // categories[]/categoriesAll override its explicit single choice.
+    // Likewise a new client's categories[] replaces any stored legacy value.
+    if (msg.settings && !('categories' in msg.settings) && 'category' in msg.settings) {
+      delete merged.categories
+      delete merged.categoriesAll
+    }
+    if (msg.settings && 'categories' in msg.settings) {
+      delete merged.categoriesAll
+      delete merged.category
+    }
+    s.config = validateConfig(merged, this.bankCategoryIds())
     await this.publish()
   }
 

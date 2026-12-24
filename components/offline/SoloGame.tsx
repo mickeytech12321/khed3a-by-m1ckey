@@ -14,9 +14,11 @@ import {
   WifiOff,
 } from "lucide-react";
 import {
+  ALL_CATEGORY_IDS,
   DEFAULT_QUESTION_SECONDS,
   REVEAL_DURATION_MS,
-  type CategoryFilter,
+  normalizeCategories,
+  type CategorySelection,
 } from "@/lib/game";
 import { useLang } from "@/lib/i18n";
 import {
@@ -36,15 +38,17 @@ import { QuestionView } from "@/components/offline/QuestionView";
 type SoloPhase = "setup" | "playing" | "reveal" | "finished";
 
 export function SoloGame({
-  initialCategory = "all",
+  initialCategories = ALL_CATEGORY_IDS,
 }: {
-  initialCategory?: CategoryFilter;
+  initialCategories?: CategorySelection;
 }) {
   const { lang, t } = useLang();
   const ForwardIcon = lang === "ar" ? ArrowLeft : ArrowRight;
   const [phase, setPhase] = useState<SoloPhase>("setup");
   const [rounds, setRounds] = useState(10);
-  const [category, setCategory] = useState<CategoryFilter>(initialCategory);
+  const [categories, setCategories] = useState<CategorySelection>(() =>
+    normalizeCategories(initialCategories)
+  );
   const [questionSeconds, setQuestionSeconds] = useState(
     DEFAULT_QUESTION_SECONDS
   );
@@ -72,7 +76,7 @@ export function SoloGame({
   const question = questions[currentRound] ?? null;
 
   const startGame = useCallback(() => {
-    const prepared = prepareQuestions(category, rounds, questionSeconds);
+    const prepared = prepareQuestions(categories, rounds, questionSeconds);
     setQuestions(prepared);
     setCurrentRound(0);
     setAnswer(null);
@@ -86,7 +90,7 @@ export function SoloGame({
     recordedRef.current = false;
     questionStartedAtRef.current = Date.now();
     setPhase("playing");
-  }, [category, rounds, questionSeconds]);
+  }, [categories, rounds, questionSeconds]);
 
   const finishQuestion = useCallback(
     (optionIndex: number | null) => {
@@ -216,8 +220,8 @@ export function SoloGame({
           <OfflineSetup
             rounds={rounds}
             onRoundsChange={setRounds}
-            category={category}
-            onCategoryChange={setCategory}
+            categories={categories}
+            onCategoriesChange={setCategories}
             questionSeconds={questionSeconds}
             onQuestionSecondsChange={setQuestionSeconds}
             onStart={startGame}

@@ -16,7 +16,12 @@ import {
 import { Logo } from "@/components/ui/Logo";
 import { Toast } from "@/components/ui/Toast";
 import { displayNameFor, useAuth } from "@/hooks/useAuth";
-import { DEFAULT_QUESTION_SECONDS, ROOM_CODE_LENGTH, normalizeRoomCode } from "@/lib/game";
+import {
+  ALL_CATEGORY_IDS,
+  DEFAULT_QUESTION_SECONDS,
+  ROOM_CODE_LENGTH,
+  normalizeRoomCode,
+} from "@/lib/game";
 import { useLang } from "@/lib/i18n";
 import {
   getStoredNickname,
@@ -103,6 +108,7 @@ export function HomeScreen({ initialRoomCode = "" }: HomeScreenProps) {
       const create = createRoomCf;
       const result = await create(validName, {
         totalRounds: 5,
+        categories: [...ALL_CATEGORY_IDS],
         category: "all",
         questionSeconds: DEFAULT_QUESTION_SECONDS,
       });

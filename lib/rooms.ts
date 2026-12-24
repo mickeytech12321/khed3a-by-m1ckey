@@ -1,8 +1,9 @@
 import {
   createInitialRoomState,
+  legacyCategoryFor,
+  normalizeCategories,
   normalizeQuestionSeconds,
   normalizeRoomCode,
-  type CategoryFilter,
   type GamePhase,
   type PlayerAnswer,
   type RoomSettings,
@@ -126,23 +127,18 @@ const PHASES: readonly GamePhase[] = [
   "leaderboard",
 ];
 
-const CATEGORIES: readonly CategoryFilter[] = [
-  "all",
-  "logic",
-  "pattern",
-  "detective",
-  "emoji",
-];
-
 function parseSettings(value: unknown, fallback: RoomSettings): RoomSettings {
   if (!isRecord(value)) return fallback;
   const totalRounds = asNonNegativeInt(value.totalRounds, fallback.totalRounds);
-  const category = CATEGORIES.includes(value.category as CategoryFilter)
-    ? (value.category as CategoryFilter)
-    : fallback.category;
+  // الشكل الجديد categories[]، والقديم category مفردة من خادم/عميل أقدم.
+  const categories = normalizeCategories(
+    value.categories ?? value.category,
+    fallback.categories
+  );
   return {
     totalRounds: totalRounds > 0 ? totalRounds : fallback.totalRounds,
-    category,
+    categories,
+    category: legacyCategoryFor(categories),
     questionSeconds: normalizeQuestionSeconds(value.questionSeconds),
   };
 }
