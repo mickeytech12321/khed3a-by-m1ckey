@@ -8,12 +8,14 @@ import {
   type FormEvent,
 } from "react";
 import { useParams, useRouter } from "next/navigation";
-import { ArrowLeft, ArrowRight, Loader2, User } from "lucide-react";
+import { ArrowLeft, ArrowRight, Loader2, User, X } from "lucide-react";
 import { GameScreen } from "@/components/GameScreen";
 import { GuestJoinForm } from "@/components/GuestJoinForm";
 import { LeaderboardScreen } from "@/components/LeaderboardScreen";
 import { LobbyScreen } from "@/components/LobbyScreen";
 import { RoomChat } from "@/components/RoomChat";
+import { RoomEndCard } from "@/components/RoomEndCard";
+import { NameHint } from "@/components/NameHint";
 import { Logo } from "@/components/ui/Logo";
 import { LangToggle } from "@/components/ui/LangToggle";
 import { Toast } from "@/components/ui/Toast";
@@ -62,6 +64,9 @@ export default function RoomPage() {
   const [nameInput, setNameInput] = useState("");
   const [nameError, setNameError] = useState<string | null>(null);
   const [joinError, setJoinError] = useState<string | null>(null);
+  const [joinEndState, setJoinEndState] = useState<
+    "full" | "ended" | null
+  >(null);
   const nameEditedRef = useRef(false);
   const autoJoinTriedRef = useRef(false);
   // QR / invite deep link (?join=CODE), read once on mount.
@@ -96,6 +101,7 @@ export default function RoomPage() {
     async (name: string) => {
       setJoinState("joining");
       setJoinError(null);
+      setJoinEndState(null);
       try {
         const result = await joinRoomCf(roomCode, name);
         clearPendingJoin();
@@ -110,6 +116,16 @@ export default function RoomPage() {
         // cannot resurrect on the next visit.
         clearPendingJoin();
         clearCentralRedirect();
+        const code = err instanceof Error ? err.message : "";
+        setJoinEndState(
+          code === "room-full"
+            ? "full"
+            : code === "room-closed" ||
+                code === "room-expired" ||
+                code === "room-not-found"
+              ? "ended"
+              : null
+        );
         setJoinError(mapRoomError(err, lang));
         setJoinState("error");
       }
@@ -299,32 +315,43 @@ export default function RoomPage() {
   }
 
   if (joinState === "error") {
+    const retryJoin = () => {
+      setJoinError(null);
+      setJoinEndState(null);
+      autoJoinTriedRef.current = false;
+      setJoinState("name");
+    };
     return (
       <div className="flex flex-1 flex-col items-center justify-center gap-5 text-center">
         <div className="flex items-center gap-3"><Logo size="sm" /><LangToggle /></div>
-        <div className="w-full max-w-md space-y-3">
-          <Toast
-            variant="error"
-            message={joinError ?? t("error.room.generic")}
+        {joinEndState ? (
+          <RoomEndCard
+            state={joinEndState}
+            onRetry={retryJoin}
+            onLeave={() => router.push("/online")}
           />
-          <button
-            type="button"
-            onClick={() => {
-              setJoinError(null);
-              setJoinState("name");
-            }}
-            className="w-full cursor-pointer rounded-2xl bg-gradient-to-l from-violet-600 to-fuchsia-600 px-6 py-3.5 text-sm font-extrabold text-white transition hover:brightness-110"
-          >
-            {t("common.retry")}
-          </button>
-          <button
-            type="button"
-            onClick={() => router.push("/")}
-            className="w-full cursor-pointer rounded-2xl border border-white/10 bg-white/5 px-6 py-3 text-sm font-bold text-white transition hover:bg-white/10"
-          >
-            {t("common.backToHome")}
-          </button>
-        </div>
+        ) : (
+          <div className="w-full max-w-md space-y-3">
+            <Toast
+              variant="error"
+              message={joinError ?? t("error.room.generic")}
+            />
+            <button
+              type="button"
+              onClick={retryJoin}
+              className="w-full cursor-pointer rounded-2xl bg-gradient-to-l from-violet-600 to-fuchsia-600 px-6 py-3.5 text-sm font-extrabold text-white transition hover:brightness-110"
+            >
+              {t("common.retry")}
+            </button>
+            <button
+              type="button"
+              onClick={() => router.push("/")}
+              className="w-full cursor-pointer rounded-2xl border border-white/10 bg-white/5 px-6 py-3 text-sm font-bold text-white transition hover:bg-white/10"
+            >
+              {t("common.backToHome")}
+            </button>
+          </div>
+        )}
       </div>
     );
   }
@@ -367,8 +394,10 @@ export default function RoomPage() {
                 if (nameError) setNameError(null);
               }}
               placeholder={t("room.namePlaceholder")}
+              aria-describedby="join-nickname-hint"
               className="w-full rounded-2xl border border-white/10 bg-[#0c1020] px-4 py-3 text-base font-semibold text-white placeholder:text-slate-500 focus:border-violet-500 focus:outline-none focus:ring-2 focus:ring-violet-500/30"
             />
+            <NameHint id="join-nickname-hint" value={nameInput} />
           </div>
 
           {nameError && <Toast variant="error" message={nameError} />}
@@ -443,6 +472,7 @@ function RoomView({
     eliminatedOptionIndices,
     leaderboard,
     roomClosed,
+    endState,
     updateSettings,
     startGame,
     playAgain,
@@ -463,6 +493,19 @@ function RoomView({
   useEffect(() => {
     if (roomClosed) clearGuestSession(roomCode);
   }, [roomClosed, roomCode]);
+
+  // Late joiner: first snapshot already mid-game. They answer the
+  // current question immediately; a small banner says so.
+  const firstPhaseRef = useRef<string | null>(null);
+  const [lateJoin, setLateJoin] = useState(false);
+  const [lateBannerDismissed, setLateBannerDismissed] = useState(false);
+  useEffect(() => {
+    if (firstPhaseRef.current !== null || players.length === 0) return;
+    firstPhaseRef.current = roomState.phase;
+    if (roomState.phase === "playing" || roomState.phase === "reveal") {
+      setLateJoin(true);
+    }
+  }, [players.length, roomState.phase]);
 
   if (connectionStatus === "unconfigured") {
     return (
@@ -500,20 +543,17 @@ function RoomView({
     );
   }
 
-  if (roomClosed) {
+  if (roomClosed || endState) {
     return (
       <div className="flex flex-1 flex-col items-center justify-center gap-5 text-center">
         <div className="flex items-center gap-3"><Logo size="sm" /><LangToggle /></div>
-        <div className="w-full max-w-md space-y-3">
-          <Toast variant="info" message={errorMessage ?? t("room.closed")} />
-          <button
-            type="button"
-            onClick={() => router.push("/online")}
-            className="w-full cursor-pointer rounded-2xl bg-gradient-to-l from-violet-600 to-fuchsia-600 px-6 py-3.5 text-sm font-extrabold text-white transition hover:brightness-110"
-          >
-            {t("common.backToOnline")}
-          </button>
-        </div>
+        <RoomEndCard
+          state={endState ?? "ended"}
+          // Kick is removal only and a full room may free a spot:
+          // reloading rejoins (guest form / saved account name).
+          onRetry={() => window.location.reload()}
+          onLeave={() => router.push("/online")}
+        />
       </div>
     );
   }
@@ -539,6 +579,25 @@ function RoomView({
           onKickPlayer={kickPlayer}
         />
       )}
+
+      {lateJoin &&
+        !lateBannerDismissed &&
+        (roomState.phase === "playing" || roomState.phase === "reveal") && (
+          <div
+            role="status"
+            className="flex items-center justify-between gap-3 rounded-2xl border border-amber-400/40 bg-amber-400/10 px-4 py-2.5 text-sm font-bold text-amber-200"
+          >
+            <span>{t("room.lateJoinBanner")}</span>
+            <button
+              type="button"
+              aria-label={t("common.dismiss")}
+              onClick={() => setLateBannerDismissed(true)}
+              className="shrink-0 cursor-pointer rounded-lg p-1 transition hover:bg-amber-400/20"
+            >
+              <X className="h-4 w-4" />
+            </button>
+          </div>
+        )}
 
       {(roomState.phase === "playing" || roomState.phase === "reveal") &&
         currentRiddle && (

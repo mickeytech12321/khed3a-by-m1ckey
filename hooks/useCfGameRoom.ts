@@ -106,6 +106,9 @@ interface UseCfGameRoomOptions {
   guestToken?: string | null;
 }
 
+/** Dedicated end screens: kicked (rejoin allowed), full, ended. */
+export type RoomEndState = "kicked" | "full" | "ended";
+
 const FATAL_ERRORS = new Set([
   "room-not-found",
   "room-full",
@@ -134,6 +137,7 @@ export function useCfGameRoom({
   const [remainingMs, setRemainingMs] = useState(0);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [roomClosed, setRoomClosed] = useState(false);
+  const [endState, setEndState] = useState<RoomEndState | null>(null);
   const [optimisticAnswer, setOptimisticAnswer] = useState<{
     round: number;
     answer: PlayerAnswer;
@@ -259,7 +263,21 @@ export function useCfGameRoom({
           const message = typeof msg.message === "string" ? msg.message : "";
           if (FATAL_ERRORS.has(code)) {
             fatalRef.current = true;
-            if (hasSnapshotRef.current || code === "room-closed" || code === "room-expired") {
+            if (code === "kicked") setEndState("kicked");
+            else if (code === "room-full") setEndState("full");
+            else if (
+              code === "room-closed" ||
+              code === "room-expired" ||
+              code === "room-not-found"
+            )
+              setEndState("ended");
+            if (
+              hasSnapshotRef.current ||
+              code === "room-closed" ||
+              code === "room-expired" ||
+              code === "kicked" ||
+              code === "room-full"
+            ) {
               setRoomClosed(true);
             }
             setErrorMessage(mapRoomError(new Error(code || message), langRef.current));
@@ -270,6 +288,7 @@ export function useCfGameRoom({
           }
         } else if (msg.type === "room-closed") {
           fatalRef.current = true;
+          setEndState((prev) => prev ?? "ended");
           setRoomClosed(true);
         }
       };
@@ -612,6 +631,7 @@ export function useCfGameRoom({
     eliminatedOptionIndices,
     leaderboard,
     roomClosed,
+    endState,
     updateSettings,
     startGame,
     playAgain,

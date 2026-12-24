@@ -14,6 +14,9 @@ import {
   type CaptchaStatus,
 } from "@/components/TurnstileWidget";
 import { Toast } from "@/components/ui/Toast";
+import { NameHint } from "@/components/NameHint";
+import { RoomEndCard } from "@/components/RoomEndCard";
+import type { RoomEndState } from "@/hooks/useCfGameRoom";
 import { LEGACY_BADGE_CLASSES, PROFILE_PORTRAIT_IDS } from "@/lib/avatars";
 import { guestJoinCf } from "@/lib/cf/roomsCf";
 import {
@@ -99,6 +102,7 @@ export function GuestJoinForm({
   const [captchaRound, setCaptchaRound] = useState(0);
   const [joining, setJoining] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [endState, setEndState] = useState<RoomEndState | null>(null);
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
@@ -146,6 +150,14 @@ export function GuestJoinForm({
       saveNickname(result.displayName);
       onJoined(session, roomCode);
     } catch (err) {
+      const code = err instanceof Error ? err.message : "";
+      if (code === "room-full") setEndState("full");
+      else if (
+        code === "room-closed" ||
+        code === "room-expired" ||
+        code === "room-not-found"
+      )
+        setEndState("ended");
       setError(mapRoomError(err, lang));
       // Turnstile tokens are single-use: fresh widget for the retry.
       setTurnstileToken(null);
@@ -153,6 +165,21 @@ export function GuestJoinForm({
       setJoining(false);
     }
   };
+
+  if (endState) {
+    return (
+      <RoomEndCard
+        state={endState}
+        onRetry={() => {
+          setEndState(null);
+          setError(null);
+        }}
+        onLeave={() => {
+          window.location.href = "/online";
+        }}
+      />
+    );
+  }
 
   return (
     <form
@@ -280,8 +307,10 @@ export function GuestJoinForm({
             if (error) setError(null);
           }}
           placeholder={t("room.namePlaceholder")}
+          aria-describedby="guest-nickname-hint"
           className="w-full rounded-2xl border border-white/10 bg-[#0c1020] px-4 py-3 text-base font-semibold text-white placeholder:text-slate-500 focus:border-violet-500 focus:outline-none focus:ring-2 focus:ring-violet-500/30"
         />
+        <NameHint id="guest-nickname-hint" value={name} />
       </div>
 
       <div className="space-y-2">
@@ -338,6 +367,9 @@ export function GuestJoinForm({
         <LogIn className="h-4 w-4" />
         <span>{t("guest.signInInstead")}</span>
       </a>
+      <p className="text-center text-xs leading-relaxed text-slate-400">
+        {t("guest.accountBenefit")}
+      </p>
     </form>
   );
 }
