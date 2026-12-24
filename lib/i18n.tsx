@@ -313,6 +313,10 @@ const ar = {
   "guest.captchaFailed": "كابتشا مخفية: فشل التحقق إنك مش روبوت، عيد تحميل الصفحة",
   "guest.captchaReload": "عيد تحميل الصفحة",
   "guest.captchaWait": "جارٍ التحقق…",
+  "guest.codeTitle": "ادخل بكود الروم",
+  "guest.codeSubtitle": "من غير حساب — اكتب كود الروم واسمك واختار صورة وادخل على طول.",
+  "guest.codeLabel": "كود الروم",
+  "guest.createLocked": "لإنشاء روم سجل دخول",
 
   // ===== صفحة الأوفلاين =====
   "offline.title": "مفيش نت دلوقتي — بس اللعب شغال!",
@@ -339,6 +343,7 @@ const ar = {
   "error.room.nameBlocked": "الاسم ده مش مسموح، اختار اسم تاني.",
   "error.room.banned": "الهوست طردك من الروم.",
   "error.room.rateLimited": "محاولات كتير، استنى شوية وحاول تاني.",
+  "error.room.unavailable": "مش قادرين ندخلك الروم دي، اتأكد من الكود وحاول تاني.",
 
 } as const;
 
@@ -632,6 +637,10 @@ const en: Record<DictKey, string> = {
   "guest.captchaFailed": "Hidden captcha: verification failed, reload the page",
   "guest.captchaReload": "Reload the page",
   "guest.captchaWait": "Checking…",
+  "guest.codeTitle": "Join with a room code",
+  "guest.codeSubtitle": "No account needed — type the room code, your name, pick a picture, and jump in.",
+  "guest.codeLabel": "Room code",
+  "guest.createLocked": "Sign in to create a room",
 
   // ===== Offline page =====
   "offline.title": "No internet right now — but the game still works!",
@@ -658,6 +667,7 @@ const en: Record<DictKey, string> = {
   "error.room.nameBlocked": "That name isn't allowed — pick another one.",
   "error.room.banned": "The host kicked you from the room.",
   "error.room.rateLimited": "Too many attempts — wait a bit and try again.",
+  "error.room.unavailable": "We could not join that room — check the code and try again.",
 
 };
 

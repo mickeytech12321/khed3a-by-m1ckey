@@ -67,6 +67,11 @@ const GUEST_TOKEN_TTL_MS = 24 * 60 * 60 * 1000
 const GUEST_SEAT_CLAIM_MS = 2 * 60 * 1000
 const GUEST_JOIN_WINDOW_MS = 10 * 60 * 1000
 const GUEST_JOIN_MAX_ATTEMPTS = 10
+// Code-only guest join (no signed invite): stricter, because the room
+// code alone is guessable. Every attempt counts — wrong codes too —
+// per IP and per device, then a cooldown until the window slides.
+const CODE_ONLY_MAX_ATTEMPTS = 5
+const CODE_ONLY_WINDOW_MS = 10 * 60 * 1000
 const GUEST_AVATAR_SEEDS = new Set([
   'portrait-1', 'portrait-2', 'portrait-3', 'portrait-4', 'portrait-5', 'portrait-6',
   'cobalt', 'violet', 'lime', 'amber',
@@ -266,6 +271,20 @@ async function verifyTurnstile(env, token, ip) {
   } catch {
     return false
   }
+}
+
+// Edge counter for code-only guest joins (per isolate; the room object
+// enforces the same cap per room as a second layer).
+const codeOnlyAttempts = new Map()
+function codeOnlyRateLimited(key) {
+  const now = Date.now()
+  const hits = (codeOnlyAttempts.get(key) || []).filter(
+    (t) => now - t < CODE_ONLY_WINDOW_MS,
+  )
+  hits.push(now)
+  codeOnlyAttempts.set(key, hits)
+  if (codeOnlyAttempts.size > 5000) codeOnlyAttempts.clear()
+  return hits.length > CODE_ONLY_MAX_ATTEMPTS
 }
 
 function allowedBankOrigin(origin) {
@@ -479,13 +498,47 @@ export default {
       const code = guestJoinMatch[1].toUpperCase()
       let body = {}
       try { body = await request.json() } catch { /* invalid body */ }
+      const ip = request.headers.get('CF-Connecting-IP') || ''
+      const codeOnly = !(typeof body.invite === 'string' && body.invite)
+      if (codeOnly) {
+        // No signed invite: count every attempt (wrong code included)
+        // per IP + device at the edge, since wrong codes land on
+        // different room objects and cannot share a counter there.
+        const ipHash = ip ? await sha256Hex(`ip:${ip}`) : ''
+        const deviceHash = body.deviceId
+          ? await sha256Hex(`device:${String(body.deviceId).slice(0, 128)}`)
+          : ''
+        if (
+          (ipHash && codeOnlyRateLimited(`ip:${ipHash}`)) ||
+          (deviceHash && codeOnlyRateLimited(`device:${deviceHash}`)) ||
+          (!ipHash && !deviceHash)
+        ) {
+          return jsonResponse(request, { error: 'rate-limited' }, 429)
+        }
+        // Turnstile first, fail-closed, before any room lookup, so a
+        // bot cannot probe which codes exist. Verified here because
+        // the token is single-use; the room object trusts this flag
+        // (it is only reachable through this worker).
+        if (!(await verifyTurnstile(env, body.turnstileToken, ip))) {
+          return jsonResponse(request, { error: 'captcha-failed' }, 403)
+        }
+        body = { ...body, invite: undefined, codeOnly: true, captchaVerified: true }
+      }
       const stub = env.KHED3A_ROOMS.get(env.KHED3A_ROOMS.idFromName(`khed3a:${code}`))
       const res = await stub.fetch('https://do/guest-join', {
         method: 'POST',
-        headers: { 'x-client-ip': request.headers.get('CF-Connecting-IP') || '' },
+        headers: { 'x-client-ip': ip },
         body: JSON.stringify(body),
       })
       const data = await res.json().catch(() => ({ error: 'room-not-found' }))
+      // Code-only errors stay generic: never reveal whether the room
+      // exists, expired, closed, or is full.
+      if (
+        codeOnly &&
+        ['room-not-found', 'room-expired', 'room-closed', 'room-full'].includes(data.error)
+      ) {
+        return jsonResponse(request, { error: 'room-unavailable' }, 403)
+      }
       return jsonResponse(request, data, res.status)
     }
 
@@ -626,14 +679,14 @@ export class Khed3aRoom {
     if (!Array.isArray(s.guestIds)) s.guestIds = []
   }
 
-  guestJoinRateLimited(key) {
+  guestJoinRateLimited(key, maxAttempts = GUEST_JOIN_MAX_ATTEMPTS) {
     const now = Date.now()
     if (!this.guestAttempts) this.guestAttempts = new Map()
     const hits = (this.guestAttempts.get(key) || []).filter((t) => now - t < GUEST_JOIN_WINDOW_MS)
     hits.push(now)
     this.guestAttempts.set(key, hits)
     if (this.guestAttempts.size > 5000) this.guestAttempts.clear()
-    return hits.length > GUEST_JOIN_MAX_ATTEMPTS
+    return hits.length > maxAttempts
   }
 
   /** Free guest seats whose owner never connected within the claim window. */
@@ -698,44 +751,70 @@ export class Khed3aRoom {
   }
 
   async handleGuestJoinRequest(request) {
-    const s = await this.load()
-    if (!s || s.status === 'closed') return Response.json({ error: 'room-not-found' }, { status: 404 })
-    this.ensureGuestState()
     const body = await request.json().catch(() => ({}))
+    // Code-only join (typed room code, no signed invite): set only by
+    // the worker edge after Turnstile + strict attempt limits. Errors
+    // stay generic so room existence/state never leaks.
+    const codeOnly = body.codeOnly === true
+    const s = await this.load()
+    if (!s || s.status === 'closed') {
+      return codeOnly
+        ? Response.json({ error: 'room-unavailable' }, { status: 403 })
+        : Response.json({ error: 'room-not-found' }, { status: 404 })
+    }
+    this.ensureGuestState()
     const ip = request.headers.get('x-client-ip') || ''
     const ipHash = ip ? await sha256Hex(`ip:${ip}`) : ''
+    const deviceHash = body.deviceId
+      ? await sha256Hex(`device:${String(body.deviceId).slice(0, 128)}`)
+      : ''
     if (
       this.guestJoinRateLimited(`room:${s.code}`) ||
-      (ipHash && this.guestJoinRateLimited(`ip:${ipHash}`))
+      (ipHash && this.guestJoinRateLimited(`ip:${ipHash}`)) ||
+      (codeOnly &&
+        ((ipHash &&
+          this.guestJoinRateLimited(`code-ip:${ipHash}`, CODE_ONLY_MAX_ATTEMPTS)) ||
+          (deviceHash &&
+            this.guestJoinRateLimited(`code-device:${deviceHash}`, CODE_ONLY_MAX_ATTEMPTS))))
     ) {
       return Response.json({ error: 'rate-limited' }, { status: 429 })
     }
     if (s.status === 'expired' || s.expiresAt <= Date.now()) {
-      return Response.json({ error: 'room-expired' }, { status: 410 })
+      return codeOnly
+        ? Response.json({ error: 'room-unavailable' }, { status: 403 })
+        : Response.json({ error: 'room-expired' }, { status: 410 })
     }
-    // Invite validity = room alive (checked above) + current iid +
-    // not revoked + joins left. No separate invite clock: the token
-    // exp is 24h hygiene only, so an active room's QR keeps working.
-    const invitePayload = await verifyGuestPayload(this.env, body.invite)
-    if (!invitePayload || invitePayload.code !== s.code || !s.invite) {
-      return Response.json({ error: 'invite-invalid' }, { status: 403 })
-    }
-    if (s.invite.revoked || invitePayload.iid !== s.invite.iid) {
-      return Response.json({ error: 'invite-revoked' }, { status: 403 })
-    }
-    if (s.invite.joinsUsed >= s.invite.maxJoins) {
-      return Response.json({ error: 'invite-expired' }, { status: 403 })
+    if (!codeOnly) {
+      // Invite validity = room alive (checked above) + current iid +
+      // not revoked + joins left. No separate invite clock: the token
+      // exp is 24h hygiene only, so an active room's QR keeps working.
+      const invitePayload = await verifyGuestPayload(this.env, body.invite)
+      if (!invitePayload || invitePayload.code !== s.code || !s.invite) {
+        return Response.json({ error: 'invite-invalid' }, { status: 403 })
+      }
+      if (s.invite.revoked || invitePayload.iid !== s.invite.iid) {
+        return Response.json({ error: 'invite-revoked' }, { status: 403 })
+      }
+      if (s.invite.joinsUsed >= s.invite.maxJoins) {
+        return Response.json({ error: 'invite-expired' }, { status: 403 })
+      }
     }
     const nameCheck = sanitizeGuestName(body.name)
     if (nameCheck.error) return Response.json({ error: nameCheck.error }, { status: 400 })
     const avatarSeed = GUEST_AVATAR_SEEDS.has(body.avatarSeed) ? body.avatarSeed : 'portrait-1'
     this.pruneStaleGuestSeats()
     if (Object.keys(s.members).length >= MAX_PLAYERS) {
-      return Response.json({ error: 'room-full' }, { status: 409 })
+      return codeOnly
+        ? Response.json({ error: 'room-unavailable' }, { status: 403 })
+        : Response.json({ error: 'room-full' }, { status: 409 })
     }
     // Turnstile last: its token is single-use, so cheap rejections above
-    // must not burn it.
-    if (!(await verifyTurnstile(this.env, body.turnstileToken, ip))) {
+    // must not burn it. Code-only joins were already verified at the
+    // edge (before any room lookup) and carry captchaVerified.
+    if (
+      !(codeOnly && body.captchaVerified === true) &&
+      !(await verifyTurnstile(this.env, body.turnstileToken, ip))
+    ) {
       return Response.json({ error: 'captcha-failed' }, { status: 403 })
     }
     // Duplicate names get a suffix instead of an error (hangout flow).
@@ -758,7 +837,7 @@ export class Khed3aRoom {
     s.playerNames[guestId] = displayName
     if (s.status !== 'lobby' && !(guestId in s.scores)) s.scores[guestId] = 0
     s.guestIds.push(guestId)
-    s.invite.joinsUsed += 1
+    if (!codeOnly) s.invite.joinsUsed += 1
     const guestToken = await signGuestPayload(this.env, {
       v: 1,
       code: s.code,

@@ -264,6 +264,9 @@ export function mapRoomError(err: unknown, lang: Lang = "ar"): string {
   if (message === "rate-limited") {
     return translate(lang, "error.room.rateLimited");
   }
+  if (message === "room-unavailable") {
+    return translate(lang, "error.room.unavailable");
+  }
   if (message === "room-not-found") {
     return translate(lang, "error.room.notFound");
   }

@@ -6,14 +6,14 @@ import {
   ArrowLeft,
   ArrowRight,
   Loader2,
-  LogIn,
+  Lock,
   Plus,
   Sparkles,
   User,
-  UserPlus,
   Zap,
 } from "lucide-react";
 import { Logo } from "@/components/ui/Logo";
+import { GuestJoinForm } from "@/components/GuestJoinForm";
 import { Toast } from "@/components/ui/Toast";
 import { displayNameFor, useAuth } from "@/hooks/useAuth";
 import {
@@ -170,37 +170,35 @@ export function HomeScreen({ initialRoomCode = "" }: HomeScreenProps) {
           </p>
         </section>
       ) : !user ? (
-        <section className="animate-pop-in w-full max-w-md rounded-3xl border border-white/10 bg-[#121629]/85 p-5 shadow-2xl shadow-black/40 backdrop-blur-xl sm:p-7">
-          <div className="space-y-5 text-center">
-            {devNote}
-            <div className="space-y-2">
-              <h2 className="text-xl font-black text-white">
-                {t("home.gateTitle")}
-              </h2>
-              <p className="text-sm leading-relaxed text-slate-300">
-                {t("home.gateText")}
-              </p>
+        <div className="flex w-full max-w-md flex-col items-center gap-4">
+          {devNote}
+          {/* Signed-out stays on the open page: join by room code as a
+              guest, no forced login. Creating a room needs an account. */}
+          <GuestJoinForm
+            codeEntry
+            roomCode={invitedCode}
+            signInHref={centralHref}
+            onSignIn={rememberInvite}
+            onJoined={(_session, code) => router.push(`/room/${code}`)}
+          />
+          <div className="relative w-full max-w-sm overflow-hidden rounded-3xl">
+            <div
+              aria-hidden="true"
+              className="pointer-events-none flex w-full select-none items-center justify-center gap-2.5 rounded-3xl bg-gradient-to-l from-violet-600 via-fuchsia-600 to-violet-600 px-5 py-4 text-base font-extrabold text-white opacity-60 blur-[3px]"
+            >
+              <Plus className="h-5 w-5" />
+              <span>{t("home.createRoom")}</span>
             </div>
-
             <a
               href={centralHref}
               onClick={rememberInvite}
-              className="flex w-full items-center justify-center gap-2.5 rounded-2xl bg-gradient-to-l from-violet-600 via-fuchsia-600 to-violet-600 bg-[length:200%_100%] px-5 py-4 text-base font-extrabold text-white shadow-lg shadow-violet-600/25 transition duration-200 hover:bg-right hover:shadow-violet-600/40 active:scale-[0.99]"
+              className="absolute inset-0 flex items-center justify-center gap-2 rounded-3xl bg-[#121629]/45 text-base font-extrabold text-white transition hover:bg-[#121629]/30"
             >
-              <LogIn className="h-5 w-5" />
-              <span>{t("home.signIn")}</span>
-            </a>
-
-            <a
-              href={centralHref}
-              onClick={rememberInvite}
-              className="flex w-full items-center justify-center gap-2 rounded-2xl border border-white/15 bg-white/5 px-5 py-3.5 text-base font-bold text-white transition hover:bg-white/10 active:scale-[0.99]"
-            >
-              <UserPlus className="h-5 w-5 text-violet-300" />
-              <span>{t("home.signUp")}</span>
+              <Lock className="h-5 w-5 text-amber-300" />
+              <span>{t("guest.createLocked")}</span>
             </a>
           </div>
-        </section>
+        </div>
       ) : (
         <section className="animate-pop-in w-full max-w-md rounded-3xl border border-white/10 bg-[#121629]/85 p-5 shadow-2xl shadow-black/40 backdrop-blur-xl sm:p-7">
           <div className="space-y-5">

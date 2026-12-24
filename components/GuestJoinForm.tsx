@@ -1,10 +1,10 @@
 "use client";
 
 /**
- * Guest QR join form: name + quick avatar + Turnstile, no account and no
- * redirect to sign-in. Shown when a signed-out visitor arrives with a
- * signed invite (?join=CODE&invite=TOKEN). Sign-in stays as a secondary
- * option for players who have an account.
+ * Guest join form: name + quick avatar + Turnstile, no account and no
+ * redirect to sign-in. Two entries: signed invite (?join=CODE&invite=
+ * TOKEN, QR/copy-link) and code-only (typed room code, `codeEntry`).
+ * Sign-in stays as a secondary option for players who have an account.
  */
 import { useEffect, useState, type FormEvent } from "react";
 import { Loader2, LogIn, User } from "lucide-react";
@@ -23,6 +23,7 @@ import {
 } from "@/lib/guest-session";
 import { useLang } from "@/lib/i18n";
 import { getStoredNickname, saveNickname } from "@/lib/player-storage";
+import { normalizeRoomCode, ROOM_CODE_LENGTH } from "@/lib/game";
 import { mapRoomError } from "@/lib/rooms";
 
 const AVATAR_CHOICES: string[] = [
@@ -53,24 +54,34 @@ function readDraft(roomCode: string): { name: string; avatarSeed: string } | nul
 }
 
 export function GuestJoinForm({
-  roomCode,
+  roomCode: fixedRoomCode = "",
   invite,
+  codeEntry = false,
   signInHref,
   onSignIn,
   onJoined,
 }: {
-  roomCode: string;
-  invite: string;
+  /** Fixed room (invite / room page); empty in code-entry mode. */
+  roomCode?: string;
+  /** Signed invite; omitted for code-only join. */
+  invite?: string;
+  /** Show a room-code field («ادخل بكود الروم») instead of a fixed code. */
+  codeEntry?: boolean;
   signInHref: string;
   onSignIn: () => void;
-  onJoined: (session: GuestSession) => void;
+  onJoined: (session: GuestSession, roomCode: string) => void;
 }) {
+  const [codeInput, setCodeInput] = useState(() =>
+    normalizeRoomCode(fixedRoomCode)
+  );
+  const roomCode = codeEntry ? normalizeRoomCode(codeInput) : fixedRoomCode;
   const { lang, t } = useLang();
+  const draftRoomKey = codeEntry ? "code-entry" : fixedRoomCode;
   const [name, setName] = useState(
-    () => readDraft(roomCode)?.name || getStoredNickname() || ""
+    () => readDraft(draftRoomKey)?.name || getStoredNickname() || ""
   );
   const [avatarSeed, setAvatarSeed] = useState<string>(
-    () => readDraft(roomCode)?.avatarSeed || PROFILE_PORTRAIT_IDS[0]
+    () => readDraft(draftRoomKey)?.avatarSeed || PROFILE_PORTRAIT_IDS[0]
   );
   const [turnstileToken, setTurnstileToken] = useState<string | null>(null);
   const [captchaStatus, setCaptchaStatus] = useState<CaptchaStatus>("checking");
@@ -78,13 +89,13 @@ export function GuestJoinForm({
   useEffect(() => {
     try {
       window.sessionStorage.setItem(
-        draftKey(roomCode),
+        draftKey(draftRoomKey),
         JSON.stringify({ name, avatarSeed })
       );
     } catch {
       /* storage unavailable: reload just loses the draft */
     }
-  }, [roomCode, name, avatarSeed]);
+  }, [draftRoomKey, name, avatarSeed]);
   const [captchaRound, setCaptchaRound] = useState(0);
   const [joining, setJoining] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -98,6 +109,10 @@ export function GuestJoinForm({
     }
     if (trimmed.length > 20) {
       setError(t("room.nameTooLong"));
+      return;
+    }
+    if (codeEntry && roomCode.length !== ROOM_CODE_LENGTH) {
+      setError(t("home.codeLength", { length: ROOM_CODE_LENGTH }));
       return;
     }
     if (!turnstileToken) {
@@ -123,13 +138,13 @@ export function GuestJoinForm({
         avatarSeed: result.avatarSeed,
       };
       try {
-        window.sessionStorage.removeItem(draftKey(roomCode));
+        window.sessionStorage.removeItem(draftKey(draftRoomKey));
       } catch {
         /* ignore */
       }
       saveGuestSession(roomCode, session);
       saveNickname(result.displayName);
-      onJoined(session);
+      onJoined(session, roomCode);
     } catch (err) {
       setError(mapRoomError(err, lang));
       // Turnstile tokens are single-use: fresh widget for the retry.
@@ -145,22 +160,61 @@ export function GuestJoinForm({
       className="animate-pop-in w-full max-w-sm space-y-4 rounded-3xl border border-white/10 bg-[#121629]/90 p-6 shadow-2xl"
     >
       <div className="text-center">
-        <p className="text-xs font-bold text-slate-400">
-          {t("room.joiningTitle")}
-        </p>
-        <p
-          dir="ltr"
-          className="mt-1 font-mono text-3xl font-black tracking-[0.25em] text-amber-300"
-        >
-          {roomCode}
-        </p>
-        <h1 className="mt-2 text-lg font-black text-white">
-          {t("guest.title")}
-        </h1>
-        <p className="mt-1 text-sm leading-relaxed text-slate-300">
-          {t("guest.subtitle")}
-        </p>
+        {codeEntry ? (
+          <>
+            <h1 className="text-lg font-black text-white">
+              {t("guest.codeTitle")}
+            </h1>
+            <p className="mt-1 text-sm leading-relaxed text-slate-300">
+              {t("guest.codeSubtitle")}
+            </p>
+          </>
+        ) : (
+          <>
+            <p className="text-xs font-bold text-slate-400">
+              {t("room.joiningTitle")}
+            </p>
+            <p
+              dir="ltr"
+              className="mt-1 font-mono text-3xl font-black tracking-[0.25em] text-amber-300"
+            >
+              {roomCode}
+            </p>
+            <h1 className="mt-2 text-lg font-black text-white">
+              {t("guest.title")}
+            </h1>
+            <p className="mt-1 text-sm leading-relaxed text-slate-300">
+              {t("guest.subtitle")}
+            </p>
+          </>
+        )}
       </div>
+
+      {codeEntry && (
+        <div className="space-y-2">
+          <label
+            htmlFor="guest-room-code"
+            className="flex items-center gap-2 text-sm font-bold text-slate-200"
+          >
+            <span>{t("guest.codeLabel")}</span>
+          </label>
+          <input
+            id="guest-room-code"
+            type="text"
+            inputMode="text"
+            autoComplete="off"
+            maxLength={ROOM_CODE_LENGTH}
+            value={codeInput}
+            onChange={(e) => {
+              setCodeInput(normalizeRoomCode(e.target.value));
+              if (error) setError(null);
+            }}
+            placeholder="A7K2M9"
+            dir="ltr"
+            className="w-full rounded-2xl border border-white/10 bg-[#0c1020] px-4 py-3 text-center font-mono text-lg font-extrabold tracking-[0.28em] text-amber-300 uppercase placeholder:tracking-[0.22em] placeholder:text-slate-600 focus:border-amber-400/70 focus:outline-none focus:ring-2 focus:ring-amber-400/20"
+          />
+        </div>
+      )}
 
       <div
         role="status"

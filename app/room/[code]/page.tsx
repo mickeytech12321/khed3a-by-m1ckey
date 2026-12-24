@@ -8,7 +8,7 @@ import {
   type FormEvent,
 } from "react";
 import { useParams, useRouter } from "next/navigation";
-import { ArrowLeft, ArrowRight, Loader2, LogIn, User } from "lucide-react";
+import { ArrowLeft, ArrowRight, Loader2, User } from "lucide-react";
 import { GameScreen } from "@/components/GameScreen";
 import { GuestJoinForm } from "@/components/GuestJoinForm";
 import { LeaderboardScreen } from "@/components/LeaderboardScreen";
@@ -27,7 +27,6 @@ import {
   saveRoomDisplayName,
 } from "@/lib/player-storage";
 import {
-  centralLoginUrl,
   clearCentralRedirect,
   clearPendingJoin,
   isValidRoomCode,
@@ -35,7 +34,6 @@ import {
   normalizeInviteCode,
   readPendingJoin,
   savePendingJoin,
-  wasCentralRedirected,
 } from "@/lib/central-auth";
 import { useCentralLoginUrl } from "@/lib/use-central-login-url";
 import { mapRoomError } from "@/lib/rooms";
@@ -71,7 +69,6 @@ export default function RoomPage() {
   // Signed guest invite (?invite=TOKEN) + restored guest seat, if any.
   const [inviteToken, setInviteToken] = useState<string | null>(null);
   const [guestSession, setGuestSession] = useState<GuestSession | null>(null);
-  const [redirectingToLogin, setRedirectingToLogin] = useState(false);
   const centralHref = useCentralLoginUrl(
     lang,
     `/room/${roomCode}?join=${roomCode}`
@@ -120,26 +117,9 @@ export default function RoomPage() {
     [roomCode, lang]
   );
 
-  // QR / invite deep link: signed-out scans go straight to the central
-  // accounts login (room preserved via pending-join + return_to) and land
-  // inside the room after sign-in. A plain room visit never auto-redirects
-  // — it shows the sign-in button. Loop guard: coming back still signed
-  // out shows the button instead of redirecting forever.
-  useEffect(() => {
-    if (!validCode) {
-      clearPendingJoin();
-      return;
-    }
-    // Signed invite: guest form instead of the central-login redirect.
-    if (authLoading || user || !isDeepLink || inviteToken || guestSession) return;
-    if (wasCentralRedirected(roomCode)) return;
-    savePendingJoin(roomCode);
-    markCentralRedirect(roomCode);
-    setRedirectingToLogin(true);
-    window.location.assign(
-      centralLoginUrl(lang, `/room/${roomCode}?join=${roomCode}`)
-    );
-  }, [authLoading, user, validCode, isDeepLink, inviteToken, guestSession, roomCode, lang]);
+  // Signed-out visitors are never thrown to forced login: with a
+  // signed invite they get the invite guest form, without one the
+  // code-only guest form for this room (stricter worker limits).
 
   // تعبئة اسم الدخول: اسم هذه الغرفة، ثم الاسم المحفوظ، ثم اسم الحساب.
   useEffect(() => {
@@ -282,42 +262,27 @@ export default function RoomPage() {
           <Logo size="sm" />
           <LangToggle />
         </div>
-        <section className="animate-pop-in w-full max-w-sm space-y-4 rounded-3xl border border-white/10 bg-[#121629]/90 p-6 text-center shadow-2xl">
-          <div>
-            <p className="text-xs font-bold text-slate-400">
-              {t("room.joiningTitle")}
-            </p>
-            <p
-              dir="ltr"
-              className="mt-1 font-mono text-3xl font-black tracking-[0.25em] text-amber-300"
-            >
-              {roomCode}
-            </p>
-          </div>
-          <p className="text-sm leading-relaxed text-slate-300">
-            {redirectingToLogin
-              ? t("room.redirectingToLogin")
-              : t("room.mustSignIn")}
-          </p>
-          <a
-            href={centralHref}
-            onClick={() => {
-              savePendingJoin(roomCode);
-              markCentralRedirect(roomCode);
-            }}
-            className="flex w-full items-center justify-center gap-2.5 rounded-2xl bg-gradient-to-l from-violet-600 via-fuchsia-600 to-violet-600 px-5 py-4 text-base font-extrabold text-white shadow-lg shadow-violet-600/25 transition hover:brightness-110 active:scale-[0.99]"
-          >
-            <LogIn className="h-5 w-5" />
-            <span>{t("home.signIn")}</span>
-          </a>
-          <button
-            type="button"
-            onClick={() => router.push("/")}
-            className="w-full cursor-pointer rounded-2xl border border-white/10 bg-white/5 px-6 py-3 text-sm font-bold text-white transition hover:bg-white/10"
-          >
-            {t("common.backToHome")}
-          </button>
-        </section>
+        <GuestJoinForm
+          roomCode={roomCode}
+          signInHref={centralHref}
+          onSignIn={() => {
+            savePendingJoin(roomCode);
+            markCentralRedirect(roomCode);
+          }}
+          onJoined={(session) => {
+            clearPendingJoin();
+            clearCentralRedirect();
+            window.history.replaceState(null, "", `/room/${roomCode}`);
+            setGuestSession(session);
+          }}
+        />
+        <button
+          type="button"
+          onClick={() => router.push("/")}
+          className="cursor-pointer rounded-2xl border border-white/10 bg-white/5 px-6 py-3 text-sm font-bold text-white transition hover:bg-white/10"
+        >
+          {t("common.backToHome")}
+        </button>
       </div>
     );
   }

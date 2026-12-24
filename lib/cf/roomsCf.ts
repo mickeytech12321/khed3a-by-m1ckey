@@ -153,7 +153,8 @@ export async function revokeInviteCf(code: string): Promise<void> {
 export async function guestJoinCf(
   code: string,
   input: {
-    invite: string;
+    /** Signed QR invite; omitted for code-only guest join (typed code). */
+    invite?: string;
     name: string;
     avatarSeed: string;
     turnstileToken: string;
