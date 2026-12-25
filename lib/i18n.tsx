@@ -279,6 +279,8 @@ const ar = {
   "auth.finishingSignIn": "جاري إتمام تسجيل الدخول...",
   "auth.linkInvalid": "رابط الدخول مش صالح أو انتهى. جرّب تسجل دخولك من جديد، أو اطلب رسالة تأكيد جديدة.",
   "auth.goSignIn": "الذهاب لتسجيل الدخول",
+  "auth.handoffError": "رابط الدخول انتهى أو مش صالح. اطلب رابط جديد عشان ترجع لنفس الأوضة.",
+  "auth.handoffRetry": "اطلب رابط دخول جديد",
 
   // ===== صفحة الغرفة =====
   "room.invalidCode": "كود الغرفة غير صالح. ارجع للصفحة الرئيسية وأنشئ غرفة جديدة أو أدخل كوداً صحيحاً.",
@@ -617,6 +619,8 @@ const en: Record<DictKey, string> = {
   "auth.finishingSignIn": "Finishing sign-in...",
   "auth.linkInvalid": "This sign-in link is invalid or expired. Try signing in again, or request a new confirmation email.",
   "auth.goSignIn": "Go to sign in",
+  "auth.handoffError": "This sign-in link expired or is invalid. Get a new link to return to the same room.",
+  "auth.handoffRetry": "Get a new sign-in link",
 
   // ===== Room page =====
   "room.invalidCode": "This room code is invalid. Go back home and create a new room or enter a correct code.",

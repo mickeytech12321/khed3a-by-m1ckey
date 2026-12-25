@@ -7,12 +7,13 @@ import type { Lang } from "@/lib/i18n";
  * login form. Signed-out online entry points link there with `return_to`
  * pointing back at this game (room code preserved in the path when
  * joining); the accounts page bounces back with a one-time token hash in
- * the URL fragment (sb_token_hash + sb_type=magiclink), which we redeem
- * via auth.verifyOtp() so this game gets its OWN independent session —
+ * the URL fragment (sb_token_hash + sb_type=magiclink + a signed claim:
+ * sb_dest/sb_exp/sb_sig), which we verify locally BEFORE redeeming via
+ * auth.verifyOtp() so this game gets its OWN independent session —
  * refresh-token rotation here can never revoke the accounts page or the
  * other games. The fragment is stripped from the address bar immediately.
- * A legacy access+refresh token fragment is still accepted as a temporary
- * fallback while the accounts page rolls over.
+ * A legacy access+refresh token fragment is stripped and IGNORED — never
+ * adopted — so a shared session can never re-enter this game.
  */
 
 export const GAME_PUBLIC_ORIGIN = "https://khed3a-by-m1ckey.vercel.app";
@@ -57,28 +58,34 @@ export function centralLoginUrl(
     origin ||
     (typeof window !== "undefined" ? window.location.origin : GAME_PUBLIC_ORIGIN);
   const back = new URL(safeReturnPath(returnPath), base);
-  const url = new URL("/auth", ACCOUNTS_ORIGIN);
+  const url = new URL("/auth/handoff", ACCOUNTS_ORIGIN);
   url.searchParams.set("return_to", back.href);
   url.searchParams.set("lang", lang);
   return url.href;
 }
 
-/**
- * A central-login handoff from the accounts page.
- * - `token_hash`: new protocol — redeem with auth.verifyOtp() to mint a
- *   session that belongs to THIS game only.
- * - `legacy_session`: old protocol — the accounts page's own access +
- *   refresh tokens, adopted via auth.setSession(). Temporary fallback
- *   only; sharing one refresh token across games lets rotation in one
- *   game revoke the session everywhere.
- */
+/** One-time token hash handoff — redeem via verifyOtp for this game's
+ * own session, but ONLY after its signed claim (sb_dest/sb_exp/sb_sig)
+ * verifies (see verifyHandoffClaim). `invalid` = claim params arrived
+ * without a token hash. Legacy shared-session fragments are stripped,
+ * never used, and are not an error. */
 export type FragmentHandoff =
-  | { kind: "token_hash"; token_hash: string; type: "magiclink" }
-  | { kind: "legacy_session"; access_token: string; refresh_token: string };
+  | {
+      kind: "token_hash";
+      token_hash: string;
+      type: string | null;
+      dest: string | null;
+      exp: string | null;
+      sig: string | null;
+    }
+  | { kind: "invalid" };
 
 const HANDOFF_PARAMS = [
   "sb_token_hash",
   "sb_type",
+  "sb_dest",
+  "sb_exp",
+  "sb_sig",
   "sb_access_token",
   "sb_refresh_token",
 ] as const;
@@ -109,22 +116,157 @@ export function consumeFragmentSession(): FragmentHandoff | null {
     if (!HANDOFF_PARAMS.some((name) => params.has(name))) return null;
     const tokenHash = params.get("sb_token_hash");
     const type = params.get("sb_type");
-    const access = params.get("sb_access_token");
-    const refresh = params.get("sb_refresh_token");
+    const dest = params.get("sb_dest");
+    const exp = params.get("sb_exp");
+    const sig = params.get("sb_sig");
     stripHandoffParams(params);
-    if (tokenHash && type === "magiclink") {
-      return { kind: "token_hash", token_hash: tokenHash, type: "magiclink" };
+    if (tokenHash) {
+      return { kind: "token_hash", token_hash: tokenHash, type, dest, exp, sig };
     }
-    if (access && refresh) {
-      return {
-        kind: "legacy_session",
-        access_token: access,
-        refresh_token: refresh,
-      };
-    }
+    if (dest || exp || sig) return { kind: "invalid" };
     return null;
   } catch {
     return null;
+  }
+}
+
+function base64UrlToBytes(value: string): Uint8Array<ArrayBuffer> | null {
+  if (!/^[A-Za-z0-9_-]+={0,2}$/.test(value)) return null;
+  const unpadded = value.replace(/=+$/, "");
+  if (unpadded.length % 4 === 1) return null;
+  try {
+    const binary = atob(
+      unpadded.replaceAll("-", "+").replaceAll("_", "/") +
+        "=".repeat((4 - (unpadded.length % 4)) % 4)
+    );
+    const bytes = new Uint8Array(binary.length);
+    for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+    return bytes;
+  } catch {
+    return null;
+  }
+}
+
+export interface HandoffClaimOptions {
+  /** Own origin; defaults to window.location.origin. */
+  origin?: string;
+  /** Base64url raw Ed25519 public key; defaults to the env var below. */
+  publicKey?: string | null;
+  /** Unix seconds; defaults to now. */
+  nowSeconds?: number;
+}
+
+/**
+ * Verify the accounts page's signed handoff claim BEFORE verifyOtp.
+ * The fragment carries sb_dest=<origin>, sb_exp=<unix seconds> and
+ * sb_sig=<base64url Ed25519 signature> over the UTF-8 payload
+ * `v1\n${destOrigin}\n${exp}\n${sha256hex(token_hash)}`, checked with
+ * WebCrypto against NEXT_PUBLIC_HANDOFF_VERIFY_KEY (base64url raw public
+ * key). Anything missing, mismatched, expired or badly signed returns
+ * false and the token hash must NOT be redeemed — a token minted for
+ * another game (or replayed later) never mints a session here. The
+ * production project host canonicalizes to the public origin, so a claim
+ * signed for either production host verifies on both.
+ */
+export async function verifyHandoffClaim(
+  handoff: FragmentHandoff,
+  options: HandoffClaimOptions = {}
+): Promise<boolean> {
+  try {
+    if (handoff.kind !== "token_hash" || handoff.type !== "magiclink") {
+      return false;
+    }
+    const { token_hash: tokenHash, dest, exp, sig } = handoff;
+    if (!dest || !exp || !sig || !/^\d+$/.test(exp)) return false;
+    const expSeconds = Number(exp);
+    const nowSeconds = options.nowSeconds ?? Math.floor(Date.now() / 1000);
+    if (!Number.isSafeInteger(expSeconds) || expSeconds <= nowSeconds) {
+      return false;
+    }
+    const ownOrigin =
+      options.origin ??
+      (typeof window !== "undefined" ? window.location.origin : null);
+    if (!ownOrigin) return false;
+    const destOrigin = new URL(dest).origin;
+    if (destOrigin !== dest.replace(/\/+$/, "")) return false;
+    if (canonicalGameOrigin(destOrigin) !== canonicalGameOrigin(ownOrigin)) {
+      return false;
+    }
+    const publicKey =
+      options.publicKey !== undefined
+        ? options.publicKey
+        : process.env.NEXT_PUBLIC_HANDOFF_VERIFY_KEY;
+    if (!publicKey) return false;
+    const keyBytes = base64UrlToBytes(publicKey);
+    const sigBytes = base64UrlToBytes(sig);
+    if (!keyBytes || keyBytes.length !== 32) return false;
+    if (!sigBytes || sigBytes.length !== 64) return false;
+    const subtle = globalThis.crypto?.subtle;
+    if (!subtle) return false;
+    const encoder = new TextEncoder();
+    const digest = await subtle.digest("SHA-256", encoder.encode(tokenHash));
+    const tokenHashHex = [...new Uint8Array(digest)]
+      .map((byte) => byte.toString(16).padStart(2, "0"))
+      .join("");
+    const payload = `v1\n${destOrigin}\n${exp}\n${tokenHashHex}`;
+    const key = await subtle.importKey(
+      "raw",
+      keyBytes,
+      { name: "Ed25519" },
+      false,
+      ["verify"]
+    );
+    return await subtle.verify(
+      { name: "Ed25519" },
+      key,
+      sigBytes,
+      encoder.encode(payload)
+    );
+  } catch {
+    return false;
+  }
+}
+
+/** Accounts-page retry URL returning to `currentUrl` minus its fragment
+ * (path + query preserved, so a room code survives the retry). */
+export function handoffRetryUrl(currentUrl: string): string {
+  const current = new URL(currentUrl);
+  current.hash = "";
+  const url = new URL("/auth/handoff", ACCOUNTS_ORIGIN);
+  url.searchParams.set("return_to", current.href);
+  return url.href;
+}
+
+export type HandoffRedeemResult =
+  | { ok: true }
+  | { ok: false; reason: "claim" | "verifyOtp" };
+
+/**
+ * Redeem a fragment handoff: verify the signed claim first (verifyOtp is
+ * never called when it fails), then check verifyOtp's { error } — a
+ * rejected/expired token hash is a failure the UI must surface, not a
+ * silent signed-out landing.
+ */
+export async function redeemFragmentHandoff(
+  handoff: FragmentHandoff,
+  verifyOtp: (args: {
+    token_hash: string;
+    type: "magiclink";
+  }) => Promise<{ error: unknown }>,
+  options: HandoffClaimOptions = {}
+): Promise<HandoffRedeemResult> {
+  if (!(await verifyHandoffClaim(handoff, options))) {
+    return { ok: false, reason: "claim" };
+  }
+  if (handoff.kind !== "token_hash") return { ok: false, reason: "claim" };
+  try {
+    const { error } = await verifyOtp({
+      token_hash: handoff.token_hash,
+      type: "magiclink",
+    });
+    return error ? { ok: false, reason: "verifyOtp" } : { ok: true };
+  } catch {
+    return { ok: false, reason: "verifyOtp" };
   }
 }
 

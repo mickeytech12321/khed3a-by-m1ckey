@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import { Cairo } from "next/font/google";
 import { PwaRegister } from "@/components/PwaRegister";
+import { HandoffErrorBanner } from "@/components/HandoffErrorBanner";
 import { LanguageProvider } from "@/lib/i18n";
 import "./globals.css";
 
@@ -44,6 +45,7 @@ export default function RootLayout({
         <LanguageProvider>
           <div className="relative min-h-dvh khed3a-grid-bg">
             <main className="relative z-10 mx-auto flex min-h-dvh w-full max-w-6xl flex-col px-4 py-6 sm:px-6 sm:py-8">
+              <HandoffErrorBanner />
               {children}
             </main>
           </div>
