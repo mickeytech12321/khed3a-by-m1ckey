@@ -265,6 +265,46 @@ export function shuffleArray<T>(items: T[]): T[] {
   return copy;
 }
 
+/**
+ * سحب أسئلة من غير تكرار جوه نفس الجلسة (Mickey: السؤال المتكرر إجابته
+ * لحظية ومش عادل). playedIds سجل مؤقت بترتيب اللعب من الأقدم للأحدث،
+ * وlastDrawnIds أسئلة آخر ماتش. الأولوية: أسئلة ما اتلعبتش خالص، وبعدين
+ * الأقدم لعبًا، وأسئلة آخر ماتش آخر اختيار. السجل بيعيش في الجلسة بس.
+ */
+export function drawSessionQuestions<T extends { id: string }>(
+  pool: readonly T[],
+  count: number,
+  playedIds: readonly string[],
+  lastDrawnIds: readonly string[] = []
+): { drawn: T[]; playedIds: string[] } {
+  const want = Math.max(0, Math.min(count, pool.length));
+  const playedSet = new Set(playedIds);
+  const lastSet = new Set(lastDrawnIds);
+  const byId = new Map(pool.map((item) => [item.id, item]));
+  const fresh = shuffleArray(pool.filter((item) => !playedSet.has(item.id)));
+  const playedInPool = playedIds.filter(
+    (id, index) => byId.has(id) && playedIds.indexOf(id) === index
+  );
+  const olderFirst = playedInPool
+    .filter((id) => !lastSet.has(id))
+    .map((id) => byId.get(id) as T);
+  const lastMatch = playedInPool
+    .filter((id) => lastSet.has(id))
+    .map((id) => byId.get(id) as T);
+  const drawn = shuffleArray(
+    [...fresh, ...olderFirst, ...lastMatch].slice(0, want)
+  );
+  const drawnIds = drawn.map((item) => item.id);
+  const drawnSet = new Set(drawnIds);
+  return {
+    drawn,
+    playedIds: [
+      ...playedIds.filter((id) => !drawnSet.has(id)),
+      ...drawnIds,
+    ].slice(-2000),
+  };
+}
+
 export function getRiddleById(id: string | undefined): Riddle | null {
   if (!id) return null;
   return RIDDLES.find((r) => r.id === id) ?? null;

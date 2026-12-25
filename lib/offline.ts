@@ -2,6 +2,7 @@ import type { Riddle } from "@/data/riddles";
 import {
   QUESTION_DURATION_MS,
   calculatePoints,
+  drawSessionQuestions,
   getFilteredRiddles,
   pickTwoWrongOptionIndices,
   shuffleArray,
@@ -34,7 +35,15 @@ export interface OfflineAnswer {
   pointsEarned: number;
 }
 
-/** يجهّز أسئلة مباراة أوفلاين: اختيار عشوائي + خلط ترتيب الاختيارات */
+/**
+ * سجل مؤقت لأسئلة الجلسة الحالية (فردي + نفس الجهاز): الأسئلة ما تتكررش
+ * عبر «العب تاني» في نفس الجلسة، والسجل في الذاكرة بس ويتمسح مع تحديث
+ * الصفحة أو قفلها. مش بيتسجل في أي حتة.
+ */
+let sessionPlayedIds: string[] = [];
+let sessionLastDrawnIds: string[] = [];
+
+/** يجهّز أسئلة مباراة أوفلاين: سحب من غير تكرار في الجلسة + خلط الاختيارات */
 export function prepareQuestions(
   categories: CategorySelection,
   totalRounds: number,
@@ -42,9 +51,15 @@ export function prepareQuestions(
 ): PreparedQuestion[] {
   const pool = getFilteredRiddles(categories, questionSeconds);
   const count = Math.max(1, Math.min(totalRounds, pool.length));
-  return shuffleArray(pool)
-    .slice(0, count)
-    .map((riddle) => shuffleOptions(riddle));
+  const { drawn, playedIds } = drawSessionQuestions(
+    pool,
+    count,
+    sessionPlayedIds,
+    sessionLastDrawnIds
+  );
+  sessionPlayedIds = playedIds;
+  sessionLastDrawnIds = drawn.map((riddle) => riddle.id);
+  return drawn.map((riddle) => shuffleOptions(riddle));
 }
 
 /** يخلط اختيارات سؤال واحد (يُستخدم في «نفس الجهاز» لكل لاعب على حدة) */

@@ -97,6 +97,30 @@ function shuffle(items) {
   return copy
 }
 
+// No repeats within a room session (Mickey: a repeated question is
+// answered instantly and feels unfair). playedIds is a temporary
+// room-scoped log, oldest first; priority is never-played, then
+// oldest-played, with last match's questions as the last resort.
+function drawSessionRiddles(pool, count, playedIds, lastDrawnIds) {
+  const want = Math.max(0, Math.min(count, pool.length))
+  const playedSet = new Set(playedIds)
+  const lastSet = new Set(lastDrawnIds)
+  const byId = new Map(pool.map((r) => [r.id, r]))
+  const fresh = shuffle(pool.filter((r) => !playedSet.has(r.id)))
+  const playedInPool = playedIds.filter(
+    (id, index) => byId.has(id) && playedIds.indexOf(id) === index
+  )
+  const olderFirst = playedInPool.filter((id) => !lastSet.has(id)).map((id) => byId.get(id))
+  const lastMatch = playedInPool.filter((id) => lastSet.has(id)).map((id) => byId.get(id))
+  const drawn = shuffle([...fresh, ...olderFirst, ...lastMatch].slice(0, want))
+  const drawnIds = drawn.map((r) => r.id)
+  const drawnSet = new Set(drawnIds)
+  return {
+    drawn,
+    playedIds: [...playedIds.filter((id) => !drawnSet.has(id)), ...drawnIds].slice(-2000),
+  }
+}
+
 // Port of public.khed3a_validate_config (20261221030000): invalid values
 // fall back instead of erroring. Categories are validated against the
 // fetched bank when available so a category Mickey adds in questions.md
@@ -604,6 +628,10 @@ export class Khed3aRoom {
         scores: {},
         playerNames: { [body.hostId]: body.displayName || 'لاعب' },
         lifelineUsedBy: [],
+        // Temporary in-session log: questions already played in this room,
+        // so play-again matches never repeat them. Dies with the room.
+        playedRiddleIds: [],
+        lastMatchRiddleIds: [],
         lifelineRoundBy: {}, // userId -> roundIndex where the lifeline was spent
         match: null,
         invite: null, // {iid, exp, maxJoins, joinsUsed, revoked}
@@ -1088,7 +1116,14 @@ export class Khed3aRoom {
     if (!ok || !s.bank) return { error: 'Question bank unavailable' }
     const available = this.filteredRiddles()
     if (!available.length) return { error: 'No questions available' }
-    const drawn = shuffle(available).slice(0, Math.min(s.config.totalRounds, available.length))
+    const { drawn, playedIds } = drawSessionRiddles(
+      available,
+      Math.min(s.config.totalRounds, available.length),
+      Array.isArray(s.playedRiddleIds) ? s.playedRiddleIds : [],
+      Array.isArray(s.lastMatchRiddleIds) ? s.lastMatchRiddleIds : []
+    )
+    s.playedRiddleIds = playedIds
+    s.lastMatchRiddleIds = drawn.map((r) => r.id)
     const now = Date.now()
     const durationMs = s.config.questionSeconds * 1000
     s.scores = {}

@@ -100,3 +100,44 @@ describe("room chat text", () => {
     );
   });
 });
+
+
+describe("session question draw (no repeats)", () => {
+  const pool = Array.from({ length: 20 }, (_, i) => ({ id: `q-${i}` }));
+
+  it("never repeats across play-again matches while fresh questions remain", () => {
+    let played = [];
+    let last = [];
+    const seen = new Set();
+    for (let match = 0; match < 4; match++) {
+      const { drawn, playedIds } = game.drawSessionQuestions(pool, 5, played, last);
+      assert.equal(drawn.length, 5);
+      for (const q of drawn) {
+        assert.equal(seen.has(q.id), false, `repeated ${q.id}`);
+        seen.add(q.id);
+      }
+      played = playedIds;
+      last = drawn.map((q) => q.id);
+    }
+    assert.equal(seen.size, 20);
+  });
+
+  it("after the pool is exhausted, avoids last match and reuses oldest first", () => {
+    const played = pool.map((q) => q.id); // q-0 oldest ... q-19 newest
+    const last = ["q-15", "q-16", "q-17", "q-18", "q-19"];
+    const { drawn } = game.drawSessionQuestions(pool, 5, played, last);
+    assert.deepEqual(
+      new Set(drawn.map((q) => q.id)),
+      new Set(["q-0", "q-1", "q-2", "q-3", "q-4"])
+    );
+  });
+
+  it("fills from last match only when nothing else is left", () => {
+    const small = pool.slice(0, 6);
+    const played = small.map((q) => q.id);
+    const last = ["q-1", "q-2", "q-3", "q-4", "q-5"];
+    const { drawn } = game.drawSessionQuestions(small, 5, played, last);
+    assert.equal(drawn.some((q) => q.id === "q-0"), true);
+    assert.equal(drawn.length, 5);
+  });
+});
